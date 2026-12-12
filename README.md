@@ -10,6 +10,9 @@ Map viewer: one finger = pan, two fingers = pinch zoom (mouse wheel on desktop).
 generation runs in a background thread with a progress bar. Press 'Грати' to walk around the world.
 Game: virtual joystick (bottom-left) or WASD/arrows, +/- zoom, 'Карта' returns to the overview.
 Player collides with buildings, water, tree trunks and large rocks (logic in gamelogic.py, no Kivy).
+Zombies (zombies.py): ~300 wanderers and town/village hordes, sight cone + line of sight, hearing by
+player noise, chase/investigate/wander, alerting neighbours. Combat: melee (button 'Удар' / Space),
+sprint ('Біг' / Shift) drains stamina and makes noise. Death respawns at the start (no permadeath yet).
 
 ## World generation (worldgen.py, tuned in config.py)
 Map 2x2 km: coarse grid 500x500 (4 m cells) for planning, objects stored in metres.
@@ -19,5 +22,5 @@ Layers: biomes (swamp/field/forest + water overlay, domain-warped noise) -> base
 battleship-style spacing) -> dirt roads to remote buildings -> trees and rocks.
 
 ## Roadmap
-Fine grid (0.5 m) chunks with walls/doors/interiors, zombies with noise, looting,
+Fine grid (0.5 m) chunks with walls/doors/interiors, firearms, looting,
 survivors, base management.

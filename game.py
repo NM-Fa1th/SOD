@@ -1,7 +1,8 @@
-"""Екран гри (Kivy): вид зверху з камерою за гравцем, віртуальний джойстик, зум.
+"""Екран гри (Kivy): вид зверху з камерою за гравцем, джойстик, бій, зум.
 
-Уся логіка (рух, зіткнення, вибірка видимого) в gamelogic.py.
-Керування: джойстик знизу зліва або WASD/стрілки на ПК.
+Уся логіка (рух, зіткнення, зомбі, бій) в gamelogic.py / zombies.py.
+Керування: джойстик знизу зліва + кнопки «Біг» (утримувати) і «Удар» справа;
+на ПК: WASD/стрілки, Shift = біг, пробіл = удар.
 """
 import numpy as np
 
@@ -17,12 +18,15 @@ from kivy.uix.screenmanager import Screen
 from kivy.uix.widget import Widget
 
 import config
-from gamelogic import PLAYER_R, GameState
+from gamelogic import PLAYER_R
 
 ROAD_COLORS = {1: (0.75, 0.75, 0.73), 2: (0.60, 0.47, 0.30),
                3: (0.84, 0.84, 0.82), 4: (0.47, 0.35, 0.21)}   # головна, бічна, вулиця, ґрунтівка
+# Зомбі за станом: блукає / йде на шум / женеться
+ZOMBIE_COLORS = {0: (0.42, 0.58, 0.38), 1: (0.80, 0.62, 0.25), 2: (0.80, 0.25, 0.22)}
 DOOR_W, DOOR_T = 1.6, 0.6      # розмір позначки дверей, м
 ZOOM_MIN, ZOOM_MAX, ZOOM_START = 3.0, 16.0, 7.0    # dp на метр
+ZOMBIE_R = 0.45
 
 
 class Joystick(Widget):
@@ -87,7 +91,7 @@ class Joystick(Widget):
 
 
 class GameView(Widget):
-    """Малює світ навколо гравця і рухає його кожен кадр."""
+    """Малює світ навколо гравця і оновлює гру кожен кадр."""
 
     def __init__(self, joystick, **kwargs):
         super().__init__(**kwargs)
@@ -97,12 +101,15 @@ class GameView(Widget):
         self.zoom = ZOOM_START
         self.keys = set()
         self.running = False
-        self.on_hud = None                 # callback(text) для підпису з координатами
+        self.sprint_btn = False          # кнопка «Біг» утримується
+        self.attack_req = False          # кнопка «Удар» натиснута
+        self.on_hud = None               # callback(hud_text, повідомлення)
 
     # --- Життєвий цикл ----------------------------------------------------
-    def set_world(self, world):
-        """Лише з головного потоку (створює текстуру)."""
-        self.state = GameState(world)
+    def set_state(self, state):
+        """Лише з головного потоку (створює текстуру). state будується заздалегідь у фоні."""
+        self.state = state
+        world = state.world
         palette = np.array([b["color"] for b in config.BIOMES], dtype=np.uint8)
         rgb = palette[world.biome].astype(float)
         rgb *= 1.0 + np.random.default_rng(world.seed).normal(0, 0.025, rgb.shape[:2])[..., None]
@@ -113,7 +120,6 @@ class GameView(Widget):
         tex.mag_filter = tex.min_filter = "linear"          # м'які переходи між біомами
         tex.blit_buffer(np.ascontiguousarray(rgba[::-1]).tobytes(), colorfmt="rgba", bufferfmt="ubyte")
         self.ground = tex
-        self.zoom = ZOOM_START
 
     def start(self):
         if not self.running:
@@ -127,6 +133,7 @@ class GameView(Widget):
             Window.unbind(on_key_down=self._key_down, on_key_up=self._key_up)
             Clock.unschedule(self._tick)
             self.keys.clear()
+            self.sprint_btn = self.attack_req = False
 
     def change_zoom(self, factor):
         self.zoom = max(ZOOM_MIN, min(ZOOM_MAX, self.zoom * factor))
@@ -134,6 +141,8 @@ class GameView(Widget):
     # --- Клавіатура (ПК) --------------------------------------------------
     def _key_down(self, _w, key, *args):
         self.keys.add(key)
+        if key == 32:                                    # пробіл = удар
+            self.attack_req = True
         return False
 
     def _key_up(self, _w, key, *args):
@@ -155,10 +164,13 @@ class GameView(Widget):
         sx, sy = self.joystick.vx, self.joystick.vy
         if not (sx or sy):
             sx, sy = self._keyboard_vec()
-        st.step(sx, -sy, dt)                  # екранний "вгору" = зменшення світового y
+        sprint = self.sprint_btn or bool(self.keys & {303, 304})      # Shift
+        attack, self.attack_req = self.attack_req, False
+        st.update(sx, -sy, dt, sprint=sprint, attack=attack)         # екранний "вгору" = зменшення світового y
         self._draw()
         if self.on_hud:
-            self.on_hud(f"x {st.px:.0f} м   y {st.py:.0f} м   {Clock.get_fps():.0f} fps")
+            msg = "Вас повалили! Відродження на старті" if st.msg_t > 0 else ""
+            self.on_hud(f"x {st.px:.0f} y {st.py:.0f} | вбито {st.kills} | {Clock.get_fps():.0f} fps", msg)
 
     def _draw(self):
         st = self.state
@@ -217,22 +229,58 @@ class GameView(Widget):
                 Color(0.35, 0.2, 0.1, 1)
                 Rectangle(pos=(X(dx0), Y(dy1)), size=((dx1 - dx0) * ppm, (dy1 - dy0) * ppm))
 
-            # Гравець
+            # Зомбі: колір за станом, білий спалах при влучанні, риска = куди дивиться
+            zx, zy, zh, zs, zf = vis["zombies"]
+            zr = max(ZOMBIE_R * ppm, dp(4))
+            for i in range(len(zx)):
+                if zf[i] > 0:
+                    Color(1, 1, 1, 1)
+                else:
+                    Color(*ZOMBIE_COLORS[int(zs[i])], 1)
+                sx_, sy_ = X(zx[i]), Y(zy[i])
+                Ellipse(pos=(sx_ - zr, sy_ - zr), size=(2 * zr, 2 * zr), segments=12)
+                Color(0.1, 0.1, 0.1, 1)
+                Line(points=[sx_, sy_, sx_ + np.cos(zh[i]) * zr * 1.3, sy_ - np.sin(zh[i]) * zr * 1.3], width=1.2)
+
+            # Гравець (+ риска напрямку, дуга удару)
             pr = max(PLAYER_R * ppm, dp(5))
             Color(1.0, 0.85, 0.2, 1)
             Ellipse(pos=(cx - pr, cy - pr), size=(2 * pr, 2 * pr), segments=16)
             Color(0.1, 0.1, 0.1, 1)
             Line(circle=(cx, cy, pr), width=1.3)
+            hx, hy = np.cos(st.heading), -np.sin(st.heading)
+            Line(points=[cx, cy, cx + hx * pr * 1.6, cy + hy * pr * 1.6], width=1.5)
+            if st.attack_flash > 0:
+                Color(1, 1, 1, 0.8)
+                reach = config.PLAYER["melee_range"] * ppm
+                Line(points=[cx, cy, cx + hx * reach, cy + hy * reach], width=3)
 
-            # Крони дерев зверху (напівпрозорі, щоб гравця було видно під ними)
+            # Крони дерев зверху (напівпрозорі, щоб гравця й зомбі було видно під ними)
             Color(0.07, 0.30, 0.12, 0.78)
             for x, y, r in vis["trees"]:
                 d = 2 * r * ppm
                 Ellipse(pos=(X(x) - d / 2, Y(y) - d / 2), size=(d, d), segments=12)
 
+            # Червоний спалах при ударі по гравцю
+            if st.hurt_t > 0:
+                Color(1, 0, 0, min(0.35, st.hurt_t * 1.4))
+                Rectangle(pos=self.pos, size=self.size)
+
+            # Смуги здоров'я та витривалості
+            bw, bh = dp(150), dp(10)
+            bx, by = self.x + dp(12), self.top - dp(112)
+            P = config.PLAYER
+            Color(0, 0, 0, 0.5)
+            Rectangle(pos=(bx - 2, by - 2), size=(bw + 4, bh + 4))
+            Rectangle(pos=(bx - 2, by - dp(16) - 2), size=(bw + 4, bh + 4))
+            Color(0.85, 0.2, 0.2, 1)
+            Rectangle(pos=(bx, by), size=(bw * max(st.hp, 0) / P["hp"], bh))
+            Color(0.95, 0.8, 0.2, 1) if not st.exhausted else Color(0.6, 0.4, 0.15, 1)
+            Rectangle(pos=(bx, by - dp(16)), size=(bw * st.stamina / P["stamina"], bh))
+
 
 class GameScreen(Screen):
-    """Екран гри: світ, джойстик, кнопки «Карта» і зум, підпис координат."""
+    """Екран гри: світ, джойстик, кнопки, підписи."""
 
     def __init__(self, on_back, **kwargs):
         super().__init__(**kwargs)
@@ -240,10 +288,13 @@ class GameScreen(Screen):
         root = FloatLayout()
         self.joystick = Joystick(size_hint=(None, None), size=(dp(150), dp(150)), pos=(dp(24), dp(24)))
         self.view = GameView(self.joystick)
-        self.hud = Label(text="", size_hint=(None, None), size=(dp(260), dp(26)),
+
+        self.hud = Label(text="", size_hint=(None, None), size=(dp(300), dp(24)),
                          pos_hint={"x": 0.01, "top": 0.93}, font_size="12sp", halign="left")
         self.hud.bind(size=lambda w, s: setattr(w, "text_size", s))
-        self.view.on_hud = lambda text: setattr(self.hud, "text", text)
+        self.msg = Label(text="", size_hint=(1, None), height=dp(40),
+                         pos_hint={"center_x": 0.5, "center_y": 0.7}, font_size="18sp", color=(1, 0.4, 0.4, 1))
+        self.view.on_hud = self._set_hud
 
         back = Button(text="Карта", size_hint=(None, None), size=(dp(84), dp(40)),
                       pos_hint={"x": 0.01, "top": 0.99}, on_release=lambda *_: self._on_back())
@@ -252,12 +303,25 @@ class GameScreen(Screen):
         zout = Button(text="-", size_hint=(None, None), size=(dp(44), dp(44)),
                       pos_hint={"right": 0.99, "top": 0.99 - 0.075}, on_release=lambda *_: self.view.change_zoom(0.8))
 
-        for w in (self.view, self.hud, back, zin, zout, self.joystick):    # джойстик останнім = першим отримує дотик
-            root.add_widget(w)
+        attack = Button(text="Удар", size_hint=(None, None), size=(dp(84), dp(84)),
+                        pos_hint={"right": 0.97, "y": 0.04}, background_color=(0.9, 0.35, 0.3, 1),
+                        on_press=lambda *_: setattr(self.view, "attack_req", True))
+        sprint = Button(text="Біг", size_hint=(None, None), size=(dp(72), dp(72)),
+                        pos_hint={"right": 0.72, "y": 0.04}, background_color=(0.95, 0.8, 0.3, 1))
+        # Утримування рахуємо за станом кнопки: on_release не спрацьовує, якщо палець зсунули з кнопки
+        sprint.bind(state=lambda _w, v: setattr(self.view, "sprint_btn", v == "down"))
+
+        for w in (self.view, self.hud, self.msg, back, zin, zout, attack, sprint, self.joystick):
+            root.add_widget(w)                                   # джойстик останнім = першим отримує дотик
         self.add_widget(root)
 
-    def enter(self, world):
-        self.view.set_world(world)
+    def _set_hud(self, text, message):
+        self.hud.text = text
+        self.msg.text = message
+
+    def enter(self, state):
+        if self.view.state is not state:
+            self.view.set_state(state)
         self.view.start()
 
     def leave(self):

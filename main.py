@@ -33,6 +33,7 @@ from kivy.uix.widget import Widget  # noqa: E402
 
 import config  # noqa: E402
 from game import GameScreen  # noqa: E402
+from gamelogic import GameState  # noqa: E402
 from render import describe, render_rgb  # noqa: E402
 from worldgen import generate_world  # noqa: E402
 
@@ -137,6 +138,7 @@ class WorldApp(App):
         self.seed = config.SEED
         self.busy = False
         self.world = None
+        self.game_state = None
 
         root = BoxLayout(orientation="vertical")
         self.view = MapView()
@@ -174,8 +176,8 @@ class WorldApp(App):
         return self.sm
 
     def play(self):
-        if self.world is not None and not self.busy:
-            self.game.enter(self.world)
+        if self.game_state is not None and not self.busy:
+            self.game.enter(self.game_state)
             self.sm.current = "game"
 
     def back_to_map(self):
@@ -203,7 +205,9 @@ class WorldApp(App):
             self._on_progress(1.0, "Малюю мапу...")
             rgb = render_rgb(world)
             info = describe(world)
-            Clock.schedule_once(lambda dt: self._done(world, rgb, info))
+            self._on_progress(1.0, "Готую гру: зомбі...")
+            game_state = GameState(world)        # важкі масиви й поява зомбі: у фоні, не в UI
+            Clock.schedule_once(lambda dt: self._done(world, game_state, rgb, info))
         except Exception:
             err = traceback.format_exc()
             Clock.schedule_once(lambda dt: self._failed(err))
@@ -216,8 +220,9 @@ class WorldApp(App):
         if self.busy:
             self.info.text = f"seed {self.seed}: {text}"
 
-    def _done(self, world, rgb, info):
+    def _done(self, world, game_state, rgb, info):
         self.world = world
+        self.game_state = game_state
         self.view.set_image(rgb)
         self.progress.value = 100
         self.info.text = info
