@@ -28,9 +28,11 @@ from kivy.uix.boxlayout import BoxLayout  # noqa: E402
 from kivy.uix.button import Button  # noqa: E402
 from kivy.uix.label import Label  # noqa: E402
 from kivy.uix.progressbar import ProgressBar  # noqa: E402
+from kivy.uix.screenmanager import NoTransition, Screen, ScreenManager  # noqa: E402
 from kivy.uix.widget import Widget  # noqa: E402
 
 import config  # noqa: E402
+from game import GameScreen  # noqa: E402
 from render import describe, render_rgb  # noqa: E402
 from worldgen import generate_world  # noqa: E402
 
@@ -134,6 +136,7 @@ class WorldApp(App):
     def build(self):
         self.seed = config.SEED
         self.busy = False
+        self.world = None
 
         root = BoxLayout(orientation="vertical")
         self.view = MapView()
@@ -150,12 +153,34 @@ class WorldApp(App):
             self.buttons.append(btn)
             bar.add_widget(btn)
 
+        self.play_btn = Button(text="Грати", on_release=lambda *_: self.play())
+        self.buttons.append(self.play_btn)
+        bar.add_widget(self.play_btn)
+
         root.add_widget(self.view)
         root.add_widget(self.progress)
         root.add_widget(self.info)
         root.add_widget(bar)
+
+        # Два екрани: перегляд мапи і гра
+        self.sm = ScreenManager(transition=NoTransition())
+        map_screen = Screen(name="map")
+        map_screen.add_widget(root)
+        self.game = GameScreen(on_back=self.back_to_map, name="game")
+        self.sm.add_widget(map_screen)
+        self.sm.add_widget(self.game)
+
         self.regenerate()
-        return root
+        return self.sm
+
+    def play(self):
+        if self.world is not None and not self.busy:
+            self.game.enter(self.world)
+            self.sm.current = "game"
+
+    def back_to_map(self):
+        self.game.leave()
+        self.sm.current = "map"
 
     def set_seed(self, seed):
         if not self.busy:
@@ -178,7 +203,7 @@ class WorldApp(App):
             self._on_progress(1.0, "Малюю мапу...")
             rgb = render_rgb(world)
             info = describe(world)
-            Clock.schedule_once(lambda dt: self._done(rgb, info))
+            Clock.schedule_once(lambda dt: self._done(world, rgb, info))
         except Exception:
             err = traceback.format_exc()
             Clock.schedule_once(lambda dt: self._failed(err))
@@ -191,7 +216,8 @@ class WorldApp(App):
         if self.busy:
             self.info.text = f"seed {self.seed}: {text}"
 
-    def _done(self, rgb, info):
+    def _done(self, world, rgb, info):
+        self.world = world
         self.view.set_image(rgb)
         self.progress.value = 100
         self.info.text = info
