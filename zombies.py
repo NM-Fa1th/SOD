@@ -38,6 +38,9 @@ class Zombies:
         self.phase = self.rng.random(n)        # фаза анімації ходьби
         self.moving = np.zeros(n, bool)
         self.atk = np.zeros(n)                 # залишок анімації удару, с
+        self.spd_mul = self.rng.uniform(*config.ZOMBIES["speed_var"], n)   # індивідуальна швидкість
+        self.burst_t = np.zeros(n)             # залишок ривка, с
+        self.burst_k = np.ones(n)              # множник швидкості під час ривка
         self.atk_cd = self.rng.random(n)
         self._pt = 0.0
 
@@ -171,6 +174,16 @@ class Zombies:
         spd = np.where(stt == CHASE, sp["chase"],
                        np.where(stt == INVESTIGATE, sp["investigate"],
                                 np.where(self.horde[act], sp["horde_idle"], sp["wander"])))
+
+        # Індивідуальна швидкість і випадкові ривки (+10-30% на 5-7 с)
+        bc = cfg["burst"]
+        self.burst_t[act] = np.maximum(self.burst_t[act] - dt, 0.0)
+        rate = np.where(tgt, bc["rate_alert"], bc["rate_idle"]) * dt
+        start = (self.burst_t[act] <= 0) & (self.rng.random(act.size) < rate)
+        a = act[start]
+        self.burst_t[a] = self.rng.uniform(*bc["seconds"], a.size)
+        self.burst_k[a] = self.rng.uniform(*bc["boost"], a.size)
+        spd = spd * self.spd_mul[act] * np.where(self.burst_t[act] > 0, self.burst_k[act], 1.0)
 
         # Напрямок: до цілі або блукання; групові повертаються до свого місця
         to_t = np.arctan2(self.ty[act] - y, self.tx[act] - x)
