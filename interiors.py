@@ -277,6 +277,18 @@ def build_interior(rng, b):
                     return False
         return True
 
+    # Скільки контейнерів з лутом: залежить від розміру будівлі (малі ~1, середні ~3, великі ~5), ~10% порожні
+    lc = config.LOOT_COUNT
+    area = b.w * b.h
+    size_class = "small" if area < lc["bounds"][0] else "medium" if area < lc["bounds"][1] else "large"
+    mean = lc["mean"][size_class]
+    n_loot = 0 if rng.random() < lc["empty_p"] else 1 + int(rng.poisson(max(mean / (1 - lc["empty_p"]) - 1, 0)))
+    extra_kinds = ["cupboard", "crate", "dresser"] if b.kind in ("house", "farm") else ["crate", "shelf", "cupboard"]
+    for _ in range(40):
+        if sum(1 for p_ in placed if CATALOG[p_[0]][3]) >= n_loot:
+            break
+        try_put(rooms[int(rng.integers(len(rooms)))], extra_kinds[int(rng.integers(len(extra_kinds)))])
+
     while placed and not ok(reachable()):          # запасний варіант: прибираємо меблі з кінця
         name, x, y, w, h = placed.pop()
         grid[y:y + h, x:x + w] = FREE
@@ -287,17 +299,22 @@ def build_interior(rng, b):
         it.walls.append((b.x + x0 * CELL, b.y + y0 * CELL, b.x + x1 * CELL, b.y + y1 * CELL))
     for (x0, y0, x1, y1), typ in zip(rooms, types):
         it.rooms.append((b.x + x0 * CELL, b.y + y0 * CELL, b.x + x1 * CELL, b.y + y1 * CELL, typ))
-    for name, x, y, w, h in placed:
+    cont = [i for i, p_ in enumerate(placed) if CATALOG[p_[0]][3]]
+    chosen = set(int(i) for i in rng.permutation(cont)[:n_loot]) if cont else set()
+    for idx, (name, x, y, w, h) in enumerate(placed):
         loot_key = CATALOG[name][3]
         loot = None
-        if loot_key and rng.random() < config.CONTAINER_P.get(b.kind, config.CONTAINER_P["default"]):
+        if loot_key and idx in chosen:
             table = config.LOOT.get(f"{loot_key}_{b.kind}") or config.LOOT[loot_key]
-            loot = {}
-            for res, lo, hi, p in table:
-                if rng.random() < p:
-                    n = int(rng.integers(lo, hi + 1))
-                    if n:
-                        loot[res] = loot.get(res, 0) + n
+            for _ in range(3):                                   # зазвичай щось знаходиться
+                loot = {}
+                for res, lo, hi, p in table:
+                    if rng.random() < p:
+                        n = int(rng.integers(lo, hi + 1))
+                        if n:
+                            loot[res] = loot.get(res, 0) + n
+                if loot:
+                    break
         it.furn.append(Furn(name, b.x + x * CELL, b.y + y * CELL, b.x + (x + w) * CELL,
                             b.y + (y + h) * CELL, loot))
     return it

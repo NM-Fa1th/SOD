@@ -241,15 +241,16 @@ LOOT = {
     "shelf_shop":      [("food", 1, 3, 0.85), ("materials", 0, 1, 0.3)],
     "shelf_pharmacy":  [("meds", 1, 3, 0.9)],
     "shelf_warehouse": [("materials", 2, 5, 0.9), ("fuel", 0, 1, 0.3)],
-    "shelf_gas":       [("fuel", 1, 2, 0.6), ("food", 0, 2, 0.6)],
+    "shelf_gas":       [("fuel", 1, 3, 0.9), ("food", 0, 2, 0.6)],
     "crate":    [("materials", 1, 3, 0.8), ("food", 0, 2, 0.4)],
-    "crate_warehouse": [("materials", 2, 5, 0.9), ("fuel", 0, 2, 0.4)],
-    "crate_farm":      [("food", 1, 4, 0.8), ("materials", 0, 2, 0.4)],
+    "crate_warehouse": [("materials", 2, 5, 0.9), ("fuel", 0, 2, 0.6)],
+    "crate_farm":      [("food", 1, 4, 0.8), ("materials", 0, 2, 0.4), ("fuel", 0, 1, 0.35)],
     "crate_camping":   [("food", 1, 3, 0.7), ("fuel", 0, 1, 0.3)],
 }
 RESOURCE_LABELS = {"food": "Їжа", "meds": "Ліки", "fuel": "Пальне", "materials": "Матеріали"}
 SEARCH_TIME = {"fridge": 1.5, "cupboard": 1.5, "counter": 1.5, "wardrobe": 2.0, "dresser": 1.5,
                "shelf": 2.0, "crate": 2.5}       # секунд на обшук контейнера
 
-# Імовірність, що шафа/ящик/полиця взагалі обшукується (решта — просто меблі без луту)
-CONTAINER_P = {"default": 0.55, "shop": 0.8, "pharmacy": 0.85, "warehouse": 0.75, "gas": 0.7, "camping": 0.8}
+# Скільки контейнерів з лутом у будівлі: за площею (м2): small < bounds[0] <= medium < bounds[1] <= large.
+# mean — середня кількість (у будівлях з лутом); empty_p — частка будівель без луту взагалі.
+LOOT_COUNT = {"bounds": (100, 200), "mean": {"small": 1, "medium": 3, "large": 5}, "empty_p": 0.1}
