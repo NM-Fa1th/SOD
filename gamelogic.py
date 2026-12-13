@@ -14,7 +14,7 @@ from zombies import Zombies
 PLAYER_R = 0.4        # радіус гравця, м
 TRUNK_R = 0.3         # радіус стовбура дерева (зіткнення), м
 ROCK_K = 0.85         # частка радіуса каменя, що блокує рух
-SPEED = 4.0           # макс. швидкість, м/с (біг підтюпцем)
+SPEED = config.PLAYER["walk_kmh"] / 3.6     # звичайна швидкість, м/с
 RS = 2                # растри мають роздільність 1/RS м (0.5 м) — як сітка інтер'єрів
 REACH = 1.1           # з якої відстані можна обшукувати контейнер, м
 NOISE_SEARCH = 4.0    # радіус шуму під час обшуку, м
@@ -41,7 +41,14 @@ class GameState:
         self.found_text = ""
         self.found_t = 0.0
         # Вигляд і анімація гравця (випадкові кольори від seed світу)
-        self.look = sprites.random_look(np.random.default_rng(world.seed + 7))
+        prng = np.random.default_rng(world.seed + 7)
+        self.look = sprites.random_look(prng)
+        # Фізика персонажа: випадкові швидкість бігу (км/год) і тривалість бігу на повній витривалості
+        P0 = config.PLAYER
+        self.sprint_kmh = float(prng.uniform(*P0["sprint_kmh"]))
+        self.sprint_speed = self.sprint_kmh / 3.6
+        self.sprint_seconds = float(prng.uniform(*P0["sprint_seconds"]))
+        self.stamina_drain = P0["stamina"] / self.sprint_seconds
         self.walk_phase = 0.0
         self.moved = False
         self.anim_t = 0.0
@@ -227,7 +234,7 @@ class GameState:
             self.exhausted = False
         sprinting = bool(sprint and moving and self.stamina > 0 and not self.exhausted)
         if sprinting:
-            self.stamina -= P["stamina_drain"] * dt
+            self.stamina -= self.stamina_drain * dt
             self.regen_t = 0.6
             if self.stamina <= 0:
                 self.stamina, self.exhausted = 0.0, True
@@ -237,7 +244,7 @@ class GameState:
                 self.stamina = min(P["stamina"], self.stamina + P["stamina_regen"] * dt)
         self.sprinting = sprinting
         ox, oy = self.px, self.py
-        self.step(vx, vy, dt, P["sprint_mult"] if sprinting else 1.0)
+        self.step(vx, vy, dt, self.sprint_speed / SPEED if sprinting else 1.0)
         d = float(np.hypot(self.px - ox, self.py - oy))
         self.walk_phase += d / sprites.STRIDE_M
         self.moved = d > 0.002
