@@ -222,6 +222,39 @@ class GameView(Widget):
             prog = st.search_t / st.search_dur if st.search else -1.0
             self.on_hud(f"{st.inventory_text()}\nвбито {st.kills} | {Clock.get_fps():.0f} fps", msg, can, prog)
 
+    def _draw_outdoor(self, f, X, Y, ppm):
+        w, h = f.x1 - f.x0, f.y1 - f.y0
+        pos, size = (X(f.x0), Y(f.y1)), (w * ppm, h * ppm)
+        if f.kind in ("car", "van"):
+            col = tuple(c / 255 for c in f.color)
+            Color(0.1, 0.1, 0.11, 1)                                  # колеса
+            long_x = w >= h
+            for fx, fy in ((0.18, 0), (0.82, 0), (0.18, 1), (0.82, 1)) if long_x else ((0, 0.18), (1, 0.18), (0, 0.82), (1, 0.82)):
+                tw, th = (0.9, 0.3) if long_x else (0.3, 0.9)
+                Rectangle(pos=(X(f.x0 + fx * w) - tw * ppm / 2, Y(f.y0 + fy * h) - th * ppm / 2), size=(tw * ppm, th * ppm))
+            Color(*col, 1)
+            Rectangle(pos=pos, size=size)
+            Color(0.55, 0.7, 0.8, 1)                                  # скло (кабіна)
+            if long_x:
+                Rectangle(pos=(X(f.x0 + 0.55 * w), Y(f.y1 - 0.12 * h)), size=(0.2 * w * ppm, 0.76 * h * ppm))
+            else:
+                Rectangle(pos=(X(f.x0 + 0.12 * w), Y(f.y0 + 0.25 * h)), size=(0.76 * w * ppm, 0.2 * h * ppm))
+            Color(0.1, 0.1, 0.1, 1)
+            Line(rectangle=(pos[0], pos[1], size[0], size[1]), width=1.1)
+        elif f.kind == "bag":
+            Color(*(c / 255 for c in f.color), 1)
+            Ellipse(pos=pos, size=size, segments=10)
+            Color(0.1, 0.1, 0.1, 1)
+            Line(ellipse=(pos[0], pos[1], size[0], size[1]), width=1.0)
+        else:
+            Color(*((0.25, 0.45, 0.3) if f.kind == "dumpster" else (0.6, 0.47, 0.28)), 1)
+            Rectangle(pos=pos, size=size)
+            Color(0.1, 0.1, 0.1, 1)
+            Line(rectangle=(pos[0], pos[1], size[0], size[1]), width=1.1)
+        if f.loot is not None and not f.searched:                     # необшуканий — золота рамка
+            Color(1.0, 0.8, 0.15, 1)
+            Line(rectangle=(pos[0] - 1, pos[1] - 1, size[0] + 2, size[1] + 2), width=1.6)
+
     def _draw_roof(self, b, X, Y, ppm):
         col = config.BUILDINGS[b.kind]["color"]
         Color(col[0] / 255, col[1] / 255, col[2] / 255, 1)
@@ -295,6 +328,10 @@ class GameView(Widget):
             for x, y, r in vis["rocks"]:
                 d = 2 * r * ppm
                 Ellipse(pos=(X(x) - d / 2, Y(y) - d / 2), size=(d, d), segments=8)
+
+            # Лут просто неба: машини, сумки, смітники, ящики
+            for j in vis["outdoor"]:
+                self._draw_outdoor(st.outdoor[j], X, Y, ppm)
 
             # Інтер'єр будівлі, у якій стоїть гравець (решта будівель — дахи, див. нижче)
             cur = st.cur_building

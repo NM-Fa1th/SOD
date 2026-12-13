@@ -6,6 +6,7 @@ import numpy as np
 
 import config
 import interiors
+import outdoor
 import sprites
 from worldgen import water_mask
 from zombies import Zombies
@@ -52,6 +53,13 @@ class GameState:
         self.rocks = r[np.argsort(r[:, 0], kind="stable")]
         self.tree_x = self.trees[:, 0].copy()
         self.rock_x = self.rocks[:, 0].copy()
+        # Лут просто неба: машини, сумки, смітники, ящики (відсортовані за x0)
+        self.outdoor = outdoor.build_outdoor(world, self.trees, self.rocks)
+        self.out_x0 = np.array([f.x0 for f in self.outdoor])
+        self.out_rect = np.array([[f.x0, f.y0, f.x1, f.y1] for f in self.outdoor], float).reshape(-1, 4)
+        solid = [f for f in self.outdoor if f.solid]
+        self.os_rect = np.array([[f.x0, f.y0, f.x1, f.y1] for f in solid], float).reshape(-1, 4)
+        self.os_x0 = self.os_rect[:, 0].copy()
         self._build_rasters()
 
         self.px, self.py = self._spawn()
@@ -85,6 +93,8 @@ class GameState:
             for f in it.furn:
                 obst[int(round(f.y0 * RS)):int(round(f.y1 * RS)),
                      int(round(f.x0 * RS)):int(round(f.x1 * RS))] = True
+        for x0, y0, x1, y1 in self.os_rect:                  # машини, смітники, ящики
+            obst[int(y0 * RS):int(np.ceil(y1 * RS)), int(x0 * RS):int(np.ceil(x1 * RS))] = True
         if len(self.trees):
             obst[np.clip((self.trees[:, 1] * RS).astype(int), 0, n - 1),
                  np.clip((self.trees[:, 0] * RS).astype(int), 0, n - 1)] = True
@@ -161,6 +171,15 @@ class GameState:
                 return True
         for i in self._near_buildings(x, y, R):
             q = self.solid[i]
+            if len(q):
+                dx = np.clip(x, q[:, 0], q[:, 2]) - x
+                dy = np.clip(y, q[:, 1], q[:, 3]) - y
+                if ((dx * dx + dy * dy) < R * R).any():
+                    return True
+        if len(self.os_rect):
+            lo = np.searchsorted(self.os_x0, x - R - 6.0, "left")
+            hi = np.searchsorted(self.os_x0, x + R, "right")
+            q = self.os_rect[lo:hi]
             if len(q):
                 dx = np.clip(x, q[:, 0], q[:, 2]) - x
                 dy = np.clip(y, q[:, 1], q[:, 3]) - y
@@ -290,26 +309,44 @@ class GameState:
         near = self._near_buildings(self.px, self.py)
         self.cur_building = int(near[0]) if len(near) else -1
 
+    def _get(self, tgt):
+        """Контейнер за ідентифікатором: ("in", будівля, номер) або ("out", номер)."""
+        return self.interiors[tgt[1]].furn[tgt[2]] if tgt[0] == "in" else self.outdoor[tgt[1]]
+
+    def _reach(self, f):
+        """Відстань від гравця до прямокутника f, якщо є пряма видимість без стін; інакше None."""
+        nx, ny = min(max(self.px, f.x0), f.x1), min(max(self.py, f.y0), f.y1)
+        d = float(np.hypot(nx - self.px, ny - self.py))
+        if d < REACH and self.line_clear(np.array([self.px]), np.array([self.py]), nx, ny, REACH)[0]:
+            return d
+        return None
+
     def near_container(self):
-        """(будівля, індекс меблів) найближчого необшуканого контейнера в межах REACH і прямої видимості."""
-        i = self.cur_building
-        if i < 0:
-            return None
+        """Ідентифікатор найближчого необшуканого контейнера в межах REACH (в будівлі чи надворі) або None."""
         best, bd = None, REACH
-        for j, f in enumerate(self.interiors[i].furn):
-            if f.loot is None or f.searched:
-                continue
-            nx, ny = min(max(self.px, f.x0), f.x1), min(max(self.py, f.y0), f.y1)
-            d = float(np.hypot(nx - self.px, ny - self.py))
-            if d < bd and self.line_clear(np.array([self.px]), np.array([self.py]), nx, ny, REACH)[0]:
-                best, bd = (i, j), d
+        i = self.cur_building
+        if i >= 0:
+            for j, f in enumerate(self.interiors[i].furn):
+                if f.loot is not None and not f.searched:
+                    d = self._reach(f)
+                    if d is not None and d < bd:
+                        best, bd = ("in", i, j), d
+        if len(self.outdoor):
+            lo = np.searchsorted(self.out_x0, self.px - REACH - 6.0, "left")
+            hi = np.searchsorted(self.out_x0, self.px + REACH, "right")
+            for j in range(lo, hi):
+                f = self.outdoor[j]
+                if f.loot is not None and not f.searched:
+                    d = self._reach(f)
+                    if d is not None and d < bd:
+                        best, bd = ("out", j), d
         return best
 
     def _start_search(self):
         tgt = self.near_container()
         if tgt is None:
             return
-        f = self.interiors[tgt[0]].furn[tgt[1]]
+        f = self._get(tgt)
         self.search = tgt
         self.search_t = 0.0
         self.search_dur = config.SEARCH_TIME.get(f.kind, 2.0)
@@ -324,7 +361,7 @@ class GameState:
         self.search_t += dt
         if self.search_t < self.search_dur:
             return
-        f = self.interiors[self.search[0]].furn[self.search[1]]
+        f = self._get(self.search)
         f.searched = True
         for k, v in f.loot.items():
             self.inv[k] += v
@@ -364,7 +401,10 @@ class GameState:
             a = arr[lo:hi]
             return a[np.abs(a[:, 1] - y) <= hh + pad]
 
-        return {"roads": road, "buildings": bidx,
+        lo = np.searchsorted(self.out_x0, x - hw - 6.0, "left")
+        hi = np.searchsorted(self.out_x0, x + hw, "right")
+        oidx = [j for j in range(lo, hi) if self.outdoor[j].y1 > y - hh and self.outdoor[j].y0 < y + hh]
+        return {"roads": road, "buildings": bidx, "outdoor": oidx,
                 "zombies": self.zombies.view(x, y, hw, hh),
                 "trees": win(self.tree_x, self.trees, 3.5),
                 "rocks": win(self.rock_x, self.rocks, 2.5)}

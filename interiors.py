@@ -28,6 +28,7 @@ CATALOG = {
     "toilet":   (1, 1, (235, 235, 235), None),
     "shelf":    (6, 1, (110, 120, 140), "shelf"),
     "crate":    (2, 2, (150, 120, 70), "crate"),
+    "bag":      (2, 1, (105, 85, 60), "bag"),
 }
 FLOOR_COLORS = {"living": (190, 165, 130), "kitchen": (200, 205, 210), "bedroom": (215, 190, 195),
                 "bath": (190, 220, 230), "storage": (160, 155, 150), "shop": (205, 200, 190),
@@ -44,6 +45,8 @@ class Furn:
     y1: float
     loot: dict = None          # {"food": 2, ...} або None, якщо не контейнер
     searched: bool = False
+    color: tuple = None       # свій колір (для предметів просто неба)
+    solid: bool = True        # чи блокує рух
 
 
 @dataclass
@@ -249,7 +252,7 @@ def build_interior(rng, b):
         elif typ == "office":
             put(room, "table", 1); put(room, "cupboard", 1); put(room, "crate", 0, 1)
         elif typ == "camp":
-            put(room, "bed", 2); put(room, "crate", 2, 3); put(room, "cupboard", 1)
+            put(room, "bed", 2); put(room, "crate", 1, 2); put(room, "bag", 1, 2)
 
     # Перевірка прохідності: від дверей має бути досяжний кожен отвір і кожен контейнер
     def reachable():
@@ -280,10 +283,10 @@ def build_interior(rng, b):
     # Скільки контейнерів з лутом: залежить від розміру будівлі (малі ~1, середні ~3, великі ~5), ~10% порожні
     lc = config.LOOT_COUNT
     area = b.w * b.h
-    size_class = "small" if area < lc["bounds"][0] else "medium" if area < lc["bounds"][1] else "large"
-    mean = lc["mean"][size_class]
+    mean = lc["kind_mean"].get(b.kind) or next(m for bound, m in lc["tiers"] if area < bound)
     n_loot = 0 if rng.random() < lc["empty_p"] else 1 + int(rng.poisson(max(mean / (1 - lc["empty_p"]) - 1, 0)))
-    extra_kinds = ["cupboard", "crate", "dresser"] if b.kind in ("house", "farm") else ["crate", "shelf", "cupboard"]
+    extra_kinds = (["cupboard", "crate", "dresser", "bag"] if b.kind in ("house", "farm")
+                   else ["bag", "crate"] if b.kind == "camping" else ["crate", "shelf", "cupboard", "bag"])
     for _ in range(40):
         if sum(1 for p_ in placed if CATALOG[p_[0]][3]) >= n_loot:
             break
