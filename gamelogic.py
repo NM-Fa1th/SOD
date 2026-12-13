@@ -14,7 +14,6 @@ from zombies import Zombies
 PLAYER_R = 0.4        # радіус гравця, м
 TRUNK_R = 0.3         # радіус стовбура дерева (зіткнення), м
 ROCK_K = 0.85         # частка радіуса каменя, що блокує рух
-SPEED = config.PLAYER["walk_kmh"] / 3.6     # звичайна швидкість, м/с
 RS = 2                # растри мають роздільність 1/RS м (0.5 м) — як сітка інтер'єрів
 REACH = 1.1           # з якої відстані можна обшукувати контейнер, м
 NOISE_SEARCH = 4.0    # радіус шуму під час обшуку, м
@@ -45,8 +44,11 @@ class GameState:
         self.look = sprites.random_look(prng)
         # Фізика персонажа: випадкові швидкість бігу (км/год) і тривалість бігу на повній витривалості
         P0 = config.PLAYER
-        self.sprint_kmh = float(prng.uniform(*P0["sprint_kmh"]))
-        self.sprint_speed = self.sprint_kmh / 3.6
+        self.jog_kmh = float(prng.uniform(*P0["jog_kmh"]))
+        self.jog_speed = self.jog_kmh / 3.6
+        self.sprint_boost = float(prng.uniform(*P0["sprint_boost"]))
+        self.sprint_kmh = self.jog_kmh * self.sprint_boost
+        self.sprint_speed = self.jog_speed * self.sprint_boost
         self.sprint_seconds = float(prng.uniform(*P0["sprint_seconds"]))
         self.stamina_drain = P0["stamina"] / self.sprint_seconds
         self.walk_phase = 0.0
@@ -205,7 +207,7 @@ class GameState:
     def step(self, vx, vy, dt, mult=1.0):
         """vx, vy: напрямок у світових осях (довжина 0..1); рух по осях окремо = ковзання вздовж стін."""
         dt = min(dt, 0.05)
-        dx, dy = vx * SPEED * mult * dt, vy * SPEED * mult * dt
+        dx, dy = vx * self.jog_speed * mult * dt, vy * self.jog_speed * mult * dt
         if dx and not self.blocked(self.px + dx, self.py):
             self.px += dx
         if dy and not self.blocked(self.px, self.py + dy):
@@ -244,7 +246,7 @@ class GameState:
                 self.stamina = min(P["stamina"], self.stamina + P["stamina_regen"] * dt)
         self.sprinting = sprinting
         ox, oy = self.px, self.py
-        self.step(vx, vy, dt, self.sprint_speed / SPEED if sprinting else 1.0)
+        self.step(vx, vy, dt, self.sprint_boost if sprinting else 1.0)
         d = float(np.hypot(self.px - ox, self.py - oy))
         self.walk_phase += d / sprites.STRIDE_M
         self.moved = d > 0.002
