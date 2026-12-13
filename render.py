@@ -58,8 +58,9 @@ def render_rgb(world, scale=2):
     # Бази (зона напівпрозора, щоб під нею було видно біом і дороги)
     for b in world.bases:
         color = TOWN_COLOR if b.kind == "town" else BASE_COLOR
-        cx, cy, r = (b.x + 0.5) * scale, (b.y + 0.5) * scale, b.radius * scale
-        d = np.hypot(xx - cx, yy - cy)
+        cx, cy = (b.x + 0.5) * scale, (b.y + 0.5) * scale
+        dx, dy = xx - cx, yy - cy
+        d, r = np.hypot(dx, dy), b.edge(dx, dy) * scale
         zone = d <= r
         img[zone] = img[zone] * 0.75 + color * 0.25
         img[zone & (d > r - 1.5)] = color

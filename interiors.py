@@ -290,7 +290,7 @@ def build_interior(rng, b):
     for name, x, y, w, h in placed:
         loot_key = CATALOG[name][3]
         loot = None
-        if loot_key:
+        if loot_key and rng.random() < config.CONTAINER_P.get(b.kind, config.CONTAINER_P["default"]):
             table = config.LOOT.get(f"{loot_key}_{b.kind}") or config.LOOT[loot_key]
             loot = {}
             for res, lo, hi, p in table:

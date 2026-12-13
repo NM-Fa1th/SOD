@@ -6,7 +6,9 @@
 import numpy as np
 
 import config
+import sprites
 
+ZOMBIE_LOOKS = 16         # скільки різних зовнішностей зомбі (спрайти в game.py)
 WANDER, INVESTIGATE, CHASE = 0, 1, 2
 WALL_HEARING = 0.6        # у скільки разів стіна зменшує радіус чутності
 SEPARATION = 0.9          # мінімальна відстань між зомбі, м
@@ -32,6 +34,10 @@ class Zombies:
         self.steer = np.zeros(n)
         self.steer_t = np.zeros(n)
         self.flash = np.zeros(n)
+        self.look = self.rng.integers(0, ZOMBIE_LOOKS, n)
+        self.phase = self.rng.random(n)        # фаза анімації ходьби
+        self.moving = np.zeros(n, bool)
+        self.atk = np.zeros(n)                 # залишок анімації удару, с
         self.atk_cd = self.rng.random(n)
         self._pt = 0.0
 
@@ -64,11 +70,12 @@ class Zombies:
         # Групи в зонах баз
         for b in w.bases:
             cnt = cfg["horde"][b.kind]
-            r = b.radius * cm * 0.85
-            m = cnt * 6
+            r = b.reach * cm
+            m = cnt * 10
             ang, rad = rng.random(m) * 2 * np.pi, r * np.sqrt(rng.random(m))
             hx, hy = (b.x + 0.5) * cm + rad * np.cos(ang), (b.y + 0.5) * cm + rad * np.sin(ang)
-            keep = ok(hx, hy)
+            inz = b.inside((hx / cm - b.x - 0.5) / 0.85, (hy / cm - b.y - 0.5) / 0.85)   # лише в межах форми зони
+            keep = ok(hx, hy) & inz
             hx, hy = hx[keep][:cnt], hy[keep][:cnt]
             xs.append(hx), ys.append(hy), hd.append(np.ones(len(hx), bool))
         return np.concatenate(xs), np.concatenate(ys), np.concatenate(hd)
@@ -189,6 +196,9 @@ class Zombies:
         ny = y + np.sin(ang) * spd * dt
         y = np.where(self.st.cell_blocked(x, ny), y, ny)
         moved = np.hypot(x - x0, y - y0)
+        self.phase[act] += moved / sprites.STRIDE_M
+        self.moving[act] = moved > 0.002
+        self.atk[act] = np.maximum(self.atk[act] - dt, 0.0)
 
         want = spd * dt
         blocked_now = (spd > 0) & (moved < 0.3 * want)
@@ -223,10 +233,12 @@ class Zombies:
         if ci.size:                                       # через стіну не кусають
             can[ci] = self.st.line_clear(x[ci], y[ci], px, py, cfg["attack_range_m"])
         self.atk_cd[act[can]] = cfg["attack_cd_s"]
+        self.atk[act[can]] = sprites.ATTACK_S
         return float(can.sum()) * cfg["attack_dmg"]
 
     # --- Для малювання ----------------------------------------------------
     def view(self, px, py, hw, hh, pad=1.5):
         m = (self.alive & (np.abs(self.x - px) <= hw + pad) & (np.abs(self.y - py) <= hh + pad))
         i = np.nonzero(m)[0]
-        return self.x[i], self.y[i], self.heading[i], self.state[i], self.flash[i]
+        return (self.x[i], self.y[i], self.heading[i], self.state[i], self.flash[i],
+                self.look[i], self.phase[i], self.moving[i], self.atk[i])

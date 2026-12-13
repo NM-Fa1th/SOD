@@ -30,6 +30,39 @@ class Base:
     y: int
     radius: int
     kind: str = "village"     # "town" (містечко, щільна забудова) або "village"
+    elong: float = 1.0        # витягнутість еліпса (1 = коло)
+    rot: float = 0.0          # поворот еліпса, рад
+    harm: tuple = ()          # гармоніки краю: ((k, амплітуда, фаза), ...) -> частки, вирости, затоки
+
+    def edge(self, dx, dy):
+        """Радіус краю зони (клітинок) у напрямку (dx, dy); працює з масивами."""
+        a, b = self.radius * self.elong ** 0.5, self.radius / self.elong ** 0.5
+        th = np.arctan2(dy, dx)
+        t = th - self.rot
+        r = a * b / np.sqrt((b * np.cos(t)) ** 2 + (a * np.sin(t)) ** 2)
+        m = np.ones_like(th)
+        for k, amp, ph in self.harm:
+            m = m + amp * np.cos(k * th + ph)
+        return r * np.maximum(m, 0.55)
+
+    def inside(self, dx, dy, shrink=0.0):
+        return np.hypot(dx, dy) <= self.edge(dx, dy) - shrink
+
+    @property
+    def reach(self):
+        """Верхня межа відстані від центру до краю (клітинок)."""
+        return int(np.ceil(self.radius * self.elong ** 0.5 * (1 + sum(h[1] for h in self.harm)))) + 1
+
+
+def random_shape(rng, kind, radius):
+    """Випадкова форма зони: витягнутий еліпс + гармоніки краю."""
+    sh = config.BASES["shape"][kind]
+    elong = float(rng.uniform(*sh["elong"]))
+    harm = []
+    ks = rng.choice([2, 3, 4, 5, 6], size=int(rng.integers(sh["harmonics"][0], sh["harmonics"][1] + 1)), replace=False)
+    for k in ks:
+        harm.append((int(k), float(rng.uniform(*sh["amp"])) / (1 + 0.15 * (k - 2)), float(rng.uniform(0, 2 * np.pi))))
+    return Base(0, 0, radius, kind, elong, float(rng.uniform(0, np.pi)), tuple(harm))
 
 
 @dataclass
@@ -152,9 +185,6 @@ def place_bases(rng, biome):
     base_w = bw[biome]                              # вага за біомом
 
     m = cfg["edge_margin"]
-    valid = np.zeros((size, size), dtype=bool)
-    valid[m:size - m, m:size - m] = True
-
     water = water_mask(biome)
     dist_water = distance_transform(water) if water.any() else np.full((size, size), 1e9)
 
@@ -168,16 +198,25 @@ def place_bases(rng, biome):
         # Радіус обираємо наперед: зона бази не має зачіпати воду
         r0, r1 = cfg["radius_cells_town"] if kind == "town" else cfg["radius_cells"]
         r = int(rng.integers(r0, r1 + 1))
-        w = base_w * valid * (dist_water >= r)
+        shape = random_shape(rng, kind, r)
+        ext = shape.reach
+        e = max(m, ext + 3)
+        valid = np.zeros((size, size), dtype=bool)
+        valid[e:size - e, e:size - e] = True
+        w = base_w * valid * (dist_water >= ext)
         if bases:
             far = np.clip(dist / cfg["ref_dist"], 0.0, 1.0) ** cfg["dist_power"]
-            w = w * far * (dist >= cfg["min_dist"])
+            ok = dist >= cfg["min_dist"]
+            for ob in bases:                        # зони не мають зливатися
+                ok &= np.hypot(xx - ob.x, yy - ob.y) >= ob.reach + ext * 0.8 + 4
+            w = w * far * ok
         total = w.sum()
         if total <= 0:
             break                                   # вільних місць більше нема
         idx = rng.choice(w.size, p=(w / total).ravel())
         y, x = divmod(int(idx), size)
-        bases.append(Base(x, y, r, kind))
+        shape.x, shape.y = x, y
+        bases.append(shape)
         dist = np.minimum(dist, np.hypot(xx - x, yy - y))
     return bases
 
@@ -353,9 +392,20 @@ def _paint_segment(roads, x0, y0, x1, y1):
         col[col == ROAD_NONE] = ROAD_STREET
 
 
+def _edge_along(b, off, sign, horizontal, margin):
+    """Остання координата вздовж лінії зі зсувом off (від центру), що ще всередині зони."""
+    last = 0
+    for t in range(0, b.reach + 1):
+        dx, dy = (sign * t, off) if horizontal else (off, sign * t)
+        if b.inside(dx, dy, margin):
+            last = sign * t
+    return last
+
+
 def _base_streets(rng, b, roads):
     cfg = config.STREETS
-    R = b.radius - cfg["margin"]
+    mg = cfg["margin"]
+    R = b.reach - mg
     axis_h = None                                   # для села: головна вулиця горизонтальна?
 
     if b.kind == "town":
@@ -377,7 +427,18 @@ def _base_streets(rng, b, roads):
 
     # Перехрестя всередині зони
     nodes = {(i, j) for i, dx in enumerate(xs) for j, dy in enumerate(ys)
-             if dx * dx + dy * dy <= R * R}
+             if b.inside(dx, dy, mg)}
+    # лишаємо лише частину, зв'язану з центром (форма може розпадатися на острівці)
+    if nodes:
+        c0 = min(nodes, key=lambda n: xs[n[0]] ** 2 + ys[n[1]] ** 2)
+        comp, stack = {c0}, [c0]
+        while stack:
+            i, j = stack.pop()
+            for nb in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+                if nb in nodes and nb not in comp:
+                    comp.add(nb)
+                    stack.append(nb)
+        nodes = comp
 
     # Ребра між сусідніми перехрестями: випадкове остовне дерево (зв'язність) + частина зайвих
     edges = []
@@ -415,17 +476,15 @@ def _base_streets(rng, b, roads):
     for j, dy in enumerate(ys):
         row = sorted(i for (i, jj) in nodes if jj == j)
         if row:
-            edge_x = int((R * R - dy * dy) ** 0.5)
             always = axis_h is True                  # головна вулиця села доходить до країв
-            stub(xs[row[0]], dy, -edge_x, dy, always)
-            stub(xs[row[-1]], dy, edge_x, dy, always)
+            stub(xs[row[0]], dy, _edge_along(b, dy, -1, True, mg), dy, always)
+            stub(xs[row[-1]], dy, _edge_along(b, dy, 1, True, mg), dy, always)
     for i, dx in enumerate(xs):
         col = sorted(j for (ii, j) in nodes if ii == i)
         if col:
-            edge_y = int((R * R - dx * dx) ** 0.5)
             always = axis_h is False
-            stub(dx, ys[col[0]], dx, -edge_y, always)
-            stub(dx, ys[col[-1]], dx, edge_y, always)
+            stub(dx, ys[col[0]], dx, _edge_along(b, dx, -1, False, mg), always)
+            stub(dx, ys[col[-1]], dx, _edge_along(b, dx, 1, False, mg), always)
 
 
 def generate_streets(rng, bases, roads):
@@ -473,7 +532,8 @@ def base_distance(bases, size):
     yy, xx = np.mgrid[0:size, 0:size]
     d = np.full((size, size), 1e9)
     for b in bases:
-        d = np.minimum(d, np.maximum(np.hypot(xx - b.x, yy - b.y) - b.radius, 0.0))
+        dx, dy = xx - b.x, yy - b.y
+        d = np.minimum(d, np.maximum(np.hypot(dx, dy) - b.edge(dx, dy), 0.0))
     return d
 
 
@@ -670,7 +730,7 @@ def place_nature(rng, biome, bases, roads, buildings):
     yy, xx = np.mgrid[0:size, 0:size]
     zone = np.ones((size, size))
     for b in bases:
-        zone[np.hypot(xx - b.x, yy - b.y) <= b.radius] = ncfg["base_factor"][b.kind]
+        zone[b.inside(xx - b.x, yy - b.y)] = ncfg["base_factor"][b.kind]
     tb = np.array([ncfg["tree_biome"].get(n, 0.0) for n in names])
     dens = (tb[biome] * zone).repeat(k, 0).repeat(k, 1)
     dens = box_blur(dens, int(ncfg["blur_m"] / tc))

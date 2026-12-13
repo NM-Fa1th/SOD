@@ -6,6 +6,7 @@ import numpy as np
 
 import config
 import interiors
+import sprites
 from worldgen import water_mask
 from zombies import Zombies
 
@@ -38,6 +39,12 @@ class GameState:
         self.search_t = self.search_dur = 0.0
         self.found_text = ""
         self.found_t = 0.0
+        # Вигляд і анімація гравця (випадкові кольори від seed світу)
+        self.look = sprites.random_look(np.random.default_rng(world.seed + 7))
+        self.walk_phase = 0.0
+        self.moved = False
+        self.anim_t = 0.0
+        self.atk_anim = 0.0
         # Дерева й каміння відсортовані за x: швидка вибірка вікна через searchsorted
         t = world.trees if world.trees is not None else np.zeros((0, 3), np.float32)
         r = world.rocks if world.rocks is not None else np.zeros((0, 3), np.float32)
@@ -210,7 +217,13 @@ class GameState:
             if self.regen_t <= 0:
                 self.stamina = min(P["stamina"], self.stamina + P["stamina_regen"] * dt)
         self.sprinting = sprinting
+        ox, oy = self.px, self.py
         self.step(vx, vy, dt, P["sprint_mult"] if sprinting else 1.0)
+        d = float(np.hypot(self.px - ox, self.py - oy))
+        self.walk_phase += d / sprites.STRIDE_M
+        self.moved = d > 0.002
+        self.anim_t += dt
+        self.atk_anim = max(self.atk_anim - dt, 0.0)
         if moving:
             self.heading = float(np.arctan2(vy, vx))
 
@@ -223,6 +236,7 @@ class GameState:
             self.stamina = max(0.0, self.stamina - P["melee_cost"])
             self.regen_t = max(self.regen_t, 0.6)
             self.attack_flash, self.noise_t = 0.15, 0.6
+            self.atk_anim = sprites.ATTACK_S
             self.kills += self.zombies.hit(self.px, self.py, self.heading, P["melee_range"],
                                            P["melee_arc_deg"], P["melee_dmg"], P["knockback"])
 

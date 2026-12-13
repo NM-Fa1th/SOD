@@ -19,7 +19,9 @@ from kivy.uix.widget import Widget
 
 import config
 import interiors
+import sprites
 from gamelogic import PLAYER_R
+from zombies import ZOMBIE_LOOKS
 
 ROAD_COLORS = {1: (0.75, 0.75, 0.73), 2: (0.60, 0.47, 0.30),
                3: (0.84, 0.84, 0.82), 4: (0.47, 0.35, 0.21)}   # головна, бічна, вулиця, ґрунтівка
@@ -28,6 +30,8 @@ ZOMBIE_COLORS = {0: (0.42, 0.58, 0.38), 1: (0.80, 0.62, 0.25), 2: (0.80, 0.25, 0
 DOOR_W, DOOR_T = 1.6, 0.6      # розмір позначки дверей, м
 ZOOM_MIN, ZOOM_MAX, ZOOM_START = 3.0, 16.0, 7.0    # dp на метр
 ZOMBIE_R = 0.45
+# Тони спрайта зомбі за станом (множаться на колір): блукає / йде на шум / женеться
+ZOMBIE_TINT = {0: (0.85, 0.95, 0.85), 1: (0.95, 0.88, 0.72), 2: (0.96, 0.66, 0.62)}
 
 
 class Joystick(Widget):
@@ -122,6 +126,39 @@ class GameView(Widget):
         tex.mag_filter = tex.min_filter = "linear"          # м'які переходи між біомами
         tex.blit_buffer(np.ascontiguousarray(rgba[::-1]).tobytes(), colorfmt="rgba", bufferfmt="ubyte")
         self.ground = tex
+        # Спрайти: гравець (випадковий вигляд зі стану) + пул зовнішностей зомбі
+        self.player_sheet = self._make_sheet(state.look)
+        zr = np.random.default_rng(world.seed + 31)
+        self.zombie_sheets = [self._make_sheet(sprites.random_look(zr, zombie=True)) for _ in range(ZOMBIE_LOOKS)]
+        self.clock_t = 0.0
+
+    @staticmethod
+    def _make_sheet(look):
+        atl = sprites.build_atlas(look)
+        h, w = atl.shape[:2]
+        tex = Texture.create(size=(w, h), colorfmt="rgba")
+        tex.mag_filter = tex.min_filter = "nearest"           # чіткі пікселі
+        tex.blit_buffer(np.ascontiguousarray(atl[::-1]).tobytes(), colorfmt="rgba", bufferfmt="ubyte")
+        return {"tex": tex, "h": h, "regions": {}}
+
+    @staticmethod
+    def _frame(sheet, view, frame):
+        reg = sheet["regions"].get((view, frame))
+        if reg is None:
+            reg = sheet["tex"].get_region(frame * sprites.W, sheet["h"] - (view + 1) * sprites.H, sprites.W, sprites.H)
+            sheet["regions"][(view, frame)] = reg
+        return reg
+
+    def _draw_char(self, sheet, sx, sy, ppm, heading, moving, phase, atk, idle_t, tint):
+        """Спрайт персонажа зі стопами в точці екрана (sx, sy) та тінню."""
+        ppx = sprites.SPRITE_W_M / sprites.W * ppm                  # пікселів екрана на піксель спрайта
+        feet_y = sy - 0.2 * ppm                                      # стопи трохи нижче центру колізії
+        Color(0, 0, 0, 0.28)
+        Ellipse(pos=(sx - 0.45 * ppm, feet_y - 0.2 * ppm), size=(0.9 * ppm, 0.4 * ppm), segments=10)
+        Color(*tint, 1)
+        reg = self._frame(sheet, sprites.view_index(heading), sprites.frame_index(moving, phase, atk, idle_t))
+        Rectangle(texture=reg, pos=(sx - sprites.W / 2 * ppx, feet_y - 1.5 * ppx),
+                  size=(sprites.W * ppx, sprites.H * ppx))
 
     def start(self):
         if not self.running:
@@ -168,6 +205,7 @@ class GameView(Widget):
         sx, sy = self.joystick.vx, self.joystick.vy
         if not (sx or sy):
             sx, sy = self._keyboard_vec()
+        self.clock_t += dt
         sprint = self.sprint_btn or bool(self.keys & {303, 304})      # Shift
         attack, self.attack_req = self.attack_req, False
         interact, self.interact_req = self.interact_req, False
@@ -263,31 +301,22 @@ class GameView(Widget):
             if cur >= 0:
                 self._draw_interior(st, cur, X, Y, ppm)
 
-            # Зомбі: колір за станом, білий спалах при влучанні, риска = куди дивиться
-            zx, zy, zh, zs, zf = vis["zombies"]
-            zr = max(ZOMBIE_R * ppm, dp(4))
-            for i in range(len(zx)):
-                if zf[i] > 0:
-                    Color(1, 1, 1, 1)
-                else:
-                    Color(*ZOMBIE_COLORS[int(zs[i])], 1)
-                sx_, sy_ = X(zx[i]), Y(zy[i])
-                Ellipse(pos=(sx_ - zr, sy_ - zr), size=(2 * zr, 2 * zr), segments=12)
-                Color(0.1, 0.1, 0.1, 1)
-                Line(points=[sx_, sy_, sx_ + np.cos(zh[i]) * zr * 1.3, sy_ - np.sin(zh[i]) * zr * 1.3], width=1.2)
-
-            # Гравець (+ риска напрямку, дуга удару)
-            pr = max(PLAYER_R * ppm, dp(5))
-            Color(1.0, 0.85, 0.2, 1)
-            Ellipse(pos=(cx - pr, cy - pr), size=(2 * pr, 2 * pr), segments=16)
-            Color(0.1, 0.1, 0.1, 1)
-            Line(circle=(cx, cy, pr), width=1.3)
-            hx, hy = np.cos(st.heading), -np.sin(st.heading)
-            Line(points=[cx, cy, cx + hx * pr * 1.6, cy + hy * pr * 1.6], width=1.5)
-            if st.attack_flash > 0:
-                Color(1, 1, 1, 0.8)
-                reach = config.PLAYER["melee_range"] * ppm
-                Line(points=[cx, cy, cx + hx * reach, cy + hy * reach], width=3)
+            # Персонажі (зомбі й гравець) разом, відсортовані за y: нижчі малюються поверх
+            zx, zy, zh, zs, zf, zl, zp, zm, za = vis["zombies"]
+            order = sorted(range(len(zx)), key=lambda i: zy[i])
+            player_done = False
+            T = self.clock_t
+            for i in order + [-1]:
+                if i == -1 or (not player_done and zy[i] > py):
+                    if not player_done:
+                        self._draw_char(self.player_sheet, cx, cy, ppm, st.heading, st.moved,
+                                        st.walk_phase, st.atk_anim, T, (1, 1, 1))
+                        player_done = True
+                    if i == -1:
+                        break
+                tint = (1.0, 1.0, 1.0) if zf[i] > 0 else ZOMBIE_TINT[int(zs[i])]
+                self._draw_char(self.zombie_sheets[int(zl[i])], X(zx[i]), Y(zy[i]), ppm, zh[i],
+                                bool(zm[i]), float(zp[i]), float(za[i]), T + float(zp[i]) * 2.3, tint)
 
             # Дахи всіх інших будівель (приховують зомбі й лут усередині)
             for i in vis["buildings"]:
