@@ -350,9 +350,8 @@ class GameView(Widget):
 class GameScreen(Screen):
     """Екран гри: світ, джойстик, кнопки, підписи."""
 
-    def __init__(self, on_back, **kwargs):
+    def __init__(self, on_menu, on_map, **kwargs):
         super().__init__(**kwargs)
-        self._on_back = on_back
         root = FloatLayout()
         self.joystick = Joystick(size_hint=(None, None), size=(dp(150), dp(150)), pos=(dp(24), dp(24)))
         self.view = GameView(self.joystick)
@@ -364,8 +363,12 @@ class GameScreen(Screen):
                          pos_hint={"center_x": 0.5, "center_y": 0.7}, font_size="18sp", color=(1, 0.85, 0.4, 1))
         self.view.on_hud = self._set_hud
 
-        back = Button(text="Карта", size_hint=(None, None), size=(dp(84), dp(40)),
-                      pos_hint={"x": 0.01, "top": 0.99}, on_release=lambda *_: self._on_back())
+        back = Button(text="Меню", size_hint=(None, None), size=(dp(76), dp(40)),
+                      pos_hint={"x": 0.01, "top": 0.99}, on_release=lambda *_: on_menu())
+        mapb = Button(text="Карта", size_hint=(None, None), size=(dp(76), dp(40)),
+                      pos=(dp(90), 0), on_release=lambda *_: on_map())
+        mapb.pos_hint = {"top": 0.99}
+        mapb.x = dp(90)
         zin = Button(text="+", size_hint=(None, None), size=(dp(44), dp(44)),
                      pos_hint={"right": 0.99, "top": 0.99}, on_release=lambda *_: self.view.change_zoom(1.25))
         zout = Button(text="-", size_hint=(None, None), size=(dp(44), dp(44)),
@@ -383,7 +386,7 @@ class GameScreen(Screen):
         # Утримування рахуємо за станом кнопки: on_release не спрацьовує, якщо палець зсунули з кнопки
         sprint.bind(state=lambda _w, v: setattr(self.view, "sprint_btn", v == "down"))
 
-        for w in (self.view, self.hud, self.msg, back, zin, zout, attack, sprint, self.search_btn, self.joystick):
+        for w in (self.view, self.hud, self.msg, back, mapb, zin, zout, attack, sprint, self.search_btn, self.joystick):
             root.add_widget(w)                                   # джойстик останнім = першим отримує дотик
         self.add_widget(root)
 
