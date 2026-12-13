@@ -8,6 +8,7 @@ import numpy as np
 import config
 
 WANDER, INVESTIGATE, CHASE = 0, 1, 2
+WALL_HEARING = 0.6        # у скільки разів стіна зменшує радіус чутності
 SEPARATION = 0.9          # мінімальна відстань між зомбі, м
 
 
@@ -80,6 +81,8 @@ class Zombies:
         cand = self.alive & (dist <= rng_m)
         dang = np.abs((np.arctan2(dy, dx) - heading + np.pi) % (2 * np.pi) - np.pi)
         t = np.nonzero(cand & ((dist < 0.7) | (dang <= np.radians(arc_deg) / 2)))[0]
+        if t.size:                                        # крізь стіни бити не можна
+            t = t[self.st.line_clear(self.x[t], self.y[t], px, py, rng_m)]
         if t.size == 0:
             return 0
         self.hp[t] -= dmg
@@ -106,10 +109,12 @@ class Zombies:
         dang = np.abs((np.arctan2(dy, dx) - self.heading[act] + np.pi) % (2 * np.pi) - np.pi)
         cand = (dist <= cfg["sight_m"]) & ((dist <= cfg["close_sense_m"]) | (dang <= np.radians(cfg["fov_deg"]) / 2))
         sees = np.zeros(len(act), bool)
-        idx = np.nonzero(cand)[0]
+        los = np.zeros(len(act), bool)
+        idx = np.nonzero(cand | (dist <= noise))[0]
         if idx.size:
-            sees[idx] = self.st.line_clear(x[idx], y[idx], px, py, cfg["sight_m"])
-        hears = dist <= noise
+            los[idx] = self.st.line_clear(x[idx], y[idx], px, py, max(cfg["sight_m"], noise))
+        sees = cand & los
+        hears = dist <= np.where(los, noise, noise * WALL_HEARING)    # стіни глушать шум
         was_chase = self.state[act] == CHASE
 
         a = act[sees]                                     # побачив -> погоня
@@ -214,6 +219,9 @@ class Zombies:
         self.atk_cd[act] -= dt
         d_pl = np.hypot(px - x, py - y)
         can = (self.state[act] == CHASE) & (d_pl <= cfg["attack_range_m"]) & (self.atk_cd[act] <= 0)
+        ci = np.nonzero(can)[0]
+        if ci.size:                                       # через стіну не кусають
+            can[ci] = self.st.line_clear(x[ci], y[ci], px, py, cfg["attack_range_m"])
         self.atk_cd[act[can]] = cfg["attack_cd_s"]
         return float(can.sum()) * cfg["attack_dmg"]
 

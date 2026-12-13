@@ -5,6 +5,7 @@
 import numpy as np
 
 import config
+import interiors
 from worldgen import water_mask
 from zombies import Zombies
 
@@ -12,6 +13,9 @@ PLAYER_R = 0.4        # радіус гравця, м
 TRUNK_R = 0.3         # радіус стовбура дерева (зіткнення), м
 ROCK_K = 0.85         # частка радіуса каменя, що блокує рух
 SPEED = 4.0           # макс. швидкість, м/с (біг підтюпцем)
+RS = 2                # растри мають роздільність 1/RS м (0.5 м) — як сітка інтер'єрів
+REACH = 1.1           # з якої відстані можна обшукувати контейнер, м
+NOISE_SEARCH = 4.0    # радіус шуму під час обшуку, м
 
 
 class GameState:
@@ -23,7 +27,17 @@ class GameState:
         self.roads = world.roads
 
         self.rects = np.array([[b.x, b.y, b.x + b.w, b.y + b.h] for b in world.buildings],
-                              dtype=float).reshape(-1, 4)
+                              dtype=float).reshape(-1, 4)       # контури будівель (видимість, "я всередині")
+        # Інтер'єри: стіни й меблі = тверді прямокутники для кожної будівлі
+        self.interiors = interiors.build_all(world)
+        self.solid = [np.array(it.walls + [(f.x0, f.y0, f.x1, f.y1) for f in it.furn],
+                               dtype=float).reshape(-1, 4) for it in self.interiors]
+        self.cur_building = -1
+        self.inv = {k: 0 for k in config.RESOURCE_LABELS}
+        self.search = None           # (будівля, номер меблів) під час обшуку
+        self.search_t = self.search_dur = 0.0
+        self.found_text = ""
+        self.found_t = 0.0
         # Дерева й каміння відсортовані за x: швидка вибірка вікна через searchsorted
         t = world.trees if world.trees is not None else np.zeros((0, 3), np.float32)
         r = world.rocks if world.rocks is not None else np.zeros((0, 3), np.float32)
@@ -52,38 +66,47 @@ class GameState:
         self.kills = self.deaths = 0
         self.zombies = Zombies(self, world.seed)
 
-    # --- Растри 1 м для швидких перевірок (зомбі, видимість) ---------------
+    # --- Растри 0.5 м для швидких перевірок (зомбі, видимість) -------------
     def _build_rasters(self):
-        n = int(self.size_m)
-        wall = np.zeros((n, n), bool)
-        for x0, y0, x1, y1 in self.rects.astype(int):
-            wall[y0:y1, x0:x1] = True
-        obst = wall | self.water.repeat(self.cm, 0).repeat(self.cm, 1)
+        n = int(self.size_m * RS)
+        wall = np.zeros((n, n), bool)                        # лише стіни: блокують погляд і удари
+        for it in self.interiors:
+            for x0, y0, x1, y1 in it.walls:
+                wall[int(round(y0 * RS)):int(round(y1 * RS)), int(round(x0 * RS)):int(round(x1 * RS))] = True
+        obst = wall | self.water.repeat(self.cm * RS, 0).repeat(self.cm * RS, 1)
+        for it in self.interiors:                            # меблі блокують рух, але не погляд
+            for f in it.furn:
+                obst[int(round(f.y0 * RS)):int(round(f.y1 * RS)),
+                     int(round(f.x0 * RS)):int(round(f.x1 * RS))] = True
         if len(self.trees):
-            obst[np.clip(self.trees[:, 1].astype(int), 0, n - 1),
-                 np.clip(self.trees[:, 0].astype(int), 0, n - 1)] = True
+            obst[np.clip((self.trees[:, 1] * RS).astype(int), 0, n - 1),
+                 np.clip((self.trees[:, 0] * RS).astype(int), 0, n - 1)] = True
         for x, y, r in self.rocks:
-            ix, iy = int(x), int(y)
-            k = 1 if r * ROCK_K > 1.0 else 0
-            obst[max(iy - k, 0):iy + k + 1, max(ix - k, 0):ix + k + 1] = True
+            rr = r * ROCK_K
+            x0, x1 = max(int((x - rr) * RS), 0), min(int((x + rr) * RS) + 1, n)
+            y0, y1 = max(int((y - rr) * RS), 0), min(int((y + rr) * RS) + 1, n)
+            gy, gx = np.mgrid[y0:y1, x0:x1]
+            hit = ((gx + 0.5) / RS - x) ** 2 + ((gy + 0.5) / RS - y) ** 2 <= rr * rr
+            obst[y0:y1, x0:x1] |= hit
+            obst[min(max(int(y * RS), 0), n - 1), min(max(int(x * RS), 0), n - 1)] = True
         self.wall, self.obst, self.n1 = wall, obst, n
 
     def cell_blocked(self, x, y):
-        """Векторно: чи клітинка 1x1 м із цією точкою непрохідна (зовні мапи = так)."""
+        """Векторно: чи клітинка 0.5x0.5 м із цією точкою непрохідна (зовні мапи = так)."""
         x, y = np.asarray(x, float), np.asarray(y, float)
-        ix, iy = np.floor(x).astype(int), np.floor(y).astype(int)
+        ix, iy = np.floor(x * RS).astype(int), np.floor(y * RS).astype(int)
         out = (ix < 0) | (iy < 0) | (ix >= self.n1) | (iy >= self.n1)
         v = self.obst[np.clip(iy, 0, self.n1 - 1), np.clip(ix, 0, self.n1 - 1)]
         return out | v
 
     def line_clear(self, x, y, px, py, max_len):
         """Векторно: чи видно (px, py) із точок (x, y), тобто немає стін на прямій."""
-        k = int(max_len) + 1
+        k = int(max_len * RS * 2) + 1
         t = np.linspace(0.0, 1.0, k)[None, :]
         sx = x[:, None] + (px - x[:, None]) * t
         sy = y[:, None] + (py - y[:, None]) * t
-        ix = np.clip(sx.astype(int), 0, self.n1 - 1)
-        iy = np.clip(sy.astype(int), 0, self.n1 - 1)
+        ix = np.clip((sx * RS).astype(int), 0, self.n1 - 1)
+        iy = np.clip((sy * RS).astype(int), 0, self.n1 - 1)
         return ~self.wall[iy, ix].any(axis=1)
 
     # --- Старт ------------------------------------------------------------
@@ -116,6 +139,12 @@ class GameState:
         a = arr[lo:hi]
         return a[np.abs(a[:, 1] - y) <= reach]
 
+    def _near_buildings(self, x, y, pad=0.0):
+        r = self.rects
+        if not len(r):
+            return ()
+        return np.nonzero((r[:, 0] - pad < x) & (x < r[:, 2] + pad) & (r[:, 1] - pad < y) & (y < r[:, 3] + pad))[0]
+
     def blocked(self, x, y):
         R = PLAYER_R
         if x - R < 0 or y - R < 0 or x + R >= self.size_m or y + R >= self.size_m:
@@ -123,11 +152,9 @@ class GameState:
         for ox, oy in ((0, 0), (R, 0), (-R, 0), (0, R), (0, -R)):
             if self.is_water(x + ox, y + oy):
                 return True
-        if len(self.rects):
-            r = self.rects
-            near = ((r[:, 0] - R < x) & (x < r[:, 2] + R) & (r[:, 1] - R < y) & (y < r[:, 3] + R))
-            if near.any():
-                q = r[near]
+        for i in self._near_buildings(x, y, R):
+            q = self.solid[i]
+            if len(q):
                 dx = np.clip(x, q[:, 0], q[:, 2]) - x
                 dy = np.clip(y, q[:, 1], q[:, 3]) - y
                 if ((dx * dx + dy * dy) < R * R).any():
@@ -152,12 +179,23 @@ class GameState:
             self.py += dy
 
     # --- Один ігровий кадр: гравець + бій + зомбі --------------------------
-    def update(self, vx, vy, dt, sprint=False, attack=False):
-        """vx, vy: світові осі, довжина 0..1. sprint: утримується; attack: натиснуто в цьому кадрі."""
+    def update(self, vx, vy, dt, sprint=False, attack=False, interact=False):
+        """vx, vy: світові осі, довжина 0..1. sprint: утримується; attack, interact: натиснуто в цьому кадрі."""
         dt = min(dt, 0.05)
         P = config.PLAYER
         mag = min(1.0, (vx * vx + vy * vy) ** 0.5)
         moving = mag > 0.01
+
+        self._update_building()
+        if self.search and (moving or attack):               # рух або удар перериває обшук
+            self._cancel_search()
+        if interact and not self.search:
+            self._start_search()
+        if self.search:
+            sprint = False
+            vx = vy = 0.0
+            moving = False
+            mag = 0.0
 
         if self.exhausted and self.stamina >= P["exhaust_recover"]:
             self.exhausted = False
@@ -192,6 +230,8 @@ class GameState:
         nz = P["noise"]
         if self.noise_t > 0:
             noise = nz["attack"]
+        elif self.search:
+            noise = NOISE_SEARCH
         elif sprinting:
             noise = nz["sprint"]
         elif moving:
@@ -201,6 +241,8 @@ class GameState:
 
         dmg = self.zombies.update(dt, self.px, self.py, noise)
         if dmg > 0:
+            if self.search:
+                self._cancel_search()
             self.hp -= dmg
             self.hurt_t, self.hp_regen_t = 0.25, P["hp_regen_delay"]
         self.hurt_t -= dt
@@ -208,6 +250,9 @@ class GameState:
         if self.hp_regen_t <= 0 and self.hp < P["hp"]:
             self.hp = min(P["hp"], self.hp + P["hp_regen"] * dt)
         self.msg_t -= dt
+        self.found_t -= dt
+        if self.search:
+            self._tick_search(dt)
         if self.hp <= 0:
             self._die()
 
@@ -218,7 +263,67 @@ class GameState:
         self.hp, self.stamina, self.exhausted = float(P["hp"]), float(P["stamina"]), False
         self.px, self.py = self.spawn_pos
         self.msg_t = 3.0
+        self._cancel_search()
         self.zombies.calm_all()
+
+    # --- Будівлі, контейнери, обшук ----------------------------------------
+    def _update_building(self):
+        """Індекс будівлі, у контурі якої стоїть гравець (або -1)."""
+        r = self.rects
+        i = self.cur_building
+        if i >= 0 and r[i, 0] <= self.px <= r[i, 2] and r[i, 1] <= self.py <= r[i, 3]:
+            return
+        near = self._near_buildings(self.px, self.py)
+        self.cur_building = int(near[0]) if len(near) else -1
+
+    def near_container(self):
+        """(будівля, індекс меблів) найближчого необшуканого контейнера в межах REACH і прямої видимості."""
+        i = self.cur_building
+        if i < 0:
+            return None
+        best, bd = None, REACH
+        for j, f in enumerate(self.interiors[i].furn):
+            if f.loot is None or f.searched:
+                continue
+            nx, ny = min(max(self.px, f.x0), f.x1), min(max(self.py, f.y0), f.y1)
+            d = float(np.hypot(nx - self.px, ny - self.py))
+            if d < bd and self.line_clear(np.array([self.px]), np.array([self.py]), nx, ny, REACH)[0]:
+                best, bd = (i, j), d
+        return best
+
+    def _start_search(self):
+        tgt = self.near_container()
+        if tgt is None:
+            return
+        f = self.interiors[tgt[0]].furn[tgt[1]]
+        self.search = tgt
+        self.search_t = 0.0
+        self.search_dur = config.SEARCH_TIME.get(f.kind, 2.0)
+        # дивимося на контейнер
+        self.heading = float(np.arctan2((f.y0 + f.y1) / 2 - self.py, (f.x0 + f.x1) / 2 - self.px))
+
+    def _cancel_search(self):
+        self.search = None
+        self.search_t = 0.0
+
+    def _tick_search(self, dt):
+        self.search_t += dt
+        if self.search_t < self.search_dur:
+            return
+        f = self.interiors[self.search[0]].furn[self.search[1]]
+        f.searched = True
+        for k, v in f.loot.items():
+            self.inv[k] += v
+        if f.loot:
+            self.found_text = "Знайдено: " + ", ".join(
+                f"{config.RESOURCE_LABELS[k]} +{v}" for k, v in f.loot.items())
+        else:
+            self.found_text = "Порожньо"
+        self.found_t = 3.0
+        self._cancel_search()
+
+    def inventory_text(self):
+        return " | ".join(f"{config.RESOURCE_LABELS[k]} {v}" for k, v in self.inv.items())
 
     # --- Вибірка видимого -------------------------------------------------
     def visible(self, hw, hh):

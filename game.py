@@ -18,6 +18,7 @@ from kivy.uix.screenmanager import Screen
 from kivy.uix.widget import Widget
 
 import config
+import interiors
 from gamelogic import PLAYER_R
 
 ROAD_COLORS = {1: (0.75, 0.75, 0.73), 2: (0.60, 0.47, 0.30),
@@ -103,7 +104,8 @@ class GameView(Widget):
         self.running = False
         self.sprint_btn = False          # кнопка «Біг» утримується
         self.attack_req = False          # кнопка «Удар» натиснута
-        self.on_hud = None               # callback(hud_text, повідомлення)
+        self.interact_req = False        # кнопка «Обшукати» натиснута
+        self.on_hud = None               # callback(hud_text, повідомлення, можна_обшукати, прогрес_обшуку)
 
     # --- Життєвий цикл ----------------------------------------------------
     def set_state(self, state):
@@ -133,7 +135,7 @@ class GameView(Widget):
             Window.unbind(on_key_down=self._key_down, on_key_up=self._key_up)
             Clock.unschedule(self._tick)
             self.keys.clear()
-            self.sprint_btn = self.attack_req = False
+            self.sprint_btn = self.attack_req = self.interact_req = False
 
     def change_zoom(self, factor):
         self.zoom = max(ZOOM_MIN, min(ZOOM_MAX, self.zoom * factor))
@@ -143,6 +145,8 @@ class GameView(Widget):
         self.keys.add(key)
         if key == 32:                                    # пробіл = удар
             self.attack_req = True
+        elif key == 101:                                 # E = обшукати
+            self.interact_req = True
         return False
 
     def _key_up(self, _w, key, *args):
@@ -166,11 +170,52 @@ class GameView(Widget):
             sx, sy = self._keyboard_vec()
         sprint = self.sprint_btn or bool(self.keys & {303, 304})      # Shift
         attack, self.attack_req = self.attack_req, False
-        st.update(sx, -sy, dt, sprint=sprint, attack=attack)         # екранний "вгору" = зменшення світового y
+        interact, self.interact_req = self.interact_req, False
+        st.update(sx, -sy, dt, sprint=sprint, attack=attack, interact=interact)   # екранний "вгору" = зменшення світового y
         self._draw()
         if self.on_hud:
-            msg = "Вас повалили! Відродження на старті" if st.msg_t > 0 else ""
-            self.on_hud(f"x {st.px:.0f} y {st.py:.0f} | вбито {st.kills} | {Clock.get_fps():.0f} fps", msg)
+            if st.msg_t > 0:
+                msg = "Вас повалили! Відродження на старті"
+            elif st.found_t > 0:
+                msg = st.found_text
+            else:
+                msg = ""
+            can = st.search is None and st.near_container() is not None
+            prog = st.search_t / st.search_dur if st.search else -1.0
+            self.on_hud(f"{st.inventory_text()}\nвбито {st.kills} | {Clock.get_fps():.0f} fps", msg, can, prog)
+
+    def _draw_roof(self, b, X, Y, ppm):
+        col = config.BUILDINGS[b.kind]["color"]
+        Color(col[0] / 255, col[1] / 255, col[2] / 255, 1)
+        Rectangle(pos=(X(b.x), Y(b.y + b.h)), size=(b.w * ppm, b.h * ppm))
+        Color(0.1, 0.1, 0.12, 1)
+        Line(rectangle=(X(b.x), Y(b.y + b.h), b.w * ppm, b.h * ppm), width=1.2)
+        mx, my = b.x + b.w / 2, b.y + b.h / 2
+        dx0, dy0, dx1, dy1 = {"N": (mx - DOOR_W / 2, b.y - DOOR_T / 2, mx + DOOR_W / 2, b.y + DOOR_T / 2),
+                              "S": (mx - DOOR_W / 2, b.y + b.h - DOOR_T / 2, mx + DOOR_W / 2, b.y + b.h + DOOR_T / 2),
+                              "W": (b.x - DOOR_T / 2, my - DOOR_W / 2, b.x + DOOR_T / 2, my + DOOR_W / 2),
+                              "E": (b.x + b.w - DOOR_T / 2, my - DOOR_W / 2, b.x + b.w + DOOR_T / 2, my + DOOR_W / 2)}[b.door]
+        Color(0.35, 0.2, 0.1, 1)
+        Rectangle(pos=(X(dx0), Y(dy1)), size=((dx1 - dx0) * ppm, (dy1 - dy0) * ppm))
+
+    def _draw_interior(self, st, i, X, Y, ppm):
+        b, it = st.world.buildings[i], st.interiors[i]
+        Color(0.2, 0.2, 0.2, 1)
+        Rectangle(pos=(X(b.x), Y(b.y + b.h)), size=(b.w * ppm, b.h * ppm))
+        for x0, y0, x1, y1, typ in it.rooms:                       # підлога кімнат
+            c = interiors.FLOOR_COLORS.get(typ, (180, 180, 180))
+            Color(c[0] / 255, c[1] / 255, c[2] / 255, 1)
+            Rectangle(pos=(X(x0), Y(y1)), size=((x1 - x0) * ppm, (y1 - y0) * ppm))
+        for f in it.furn:
+            c = interiors.CATALOG[f.kind][2]
+            Color(c[0] / 255, c[1] / 255, c[2] / 255, 1)
+            Rectangle(pos=(X(f.x0), Y(f.y1)), size=((f.x1 - f.x0) * ppm, (f.y1 - f.y0) * ppm))
+            if f.loot is not None and not f.searched:              # необшукані контейнери — золота рамка
+                Color(1.0, 0.8, 0.15, 1)
+                Line(rectangle=(X(f.x0), Y(f.y1), (f.x1 - f.x0) * ppm, (f.y1 - f.y0) * ppm), width=1.6)
+        Color(0.12, 0.11, 0.12, 1)
+        for x0, y0, x1, y1 in it.walls:
+            Rectangle(pos=(X(x0), Y(y1)), size=((x1 - x0) * ppm + 0.5, (y1 - y0) * ppm + 0.5))
 
     def _draw(self):
         st = self.state
@@ -213,21 +258,10 @@ class GameView(Widget):
                 d = 2 * r * ppm
                 Ellipse(pos=(X(x) - d / 2, Y(y) - d / 2), size=(d, d), segments=8)
 
-            # Будівлі з позначкою дверей
-            for i in vis["buildings"]:
-                b = st.world.buildings[i]
-                col = config.BUILDINGS[b.kind]["color"]
-                Color(col[0] / 255, col[1] / 255, col[2] / 255, 1)
-                Rectangle(pos=(X(b.x), Y(b.y + b.h)), size=(b.w * ppm, b.h * ppm))
-                Color(0.1, 0.1, 0.12, 1)
-                Line(rectangle=(X(b.x), Y(b.y + b.h), b.w * ppm, b.h * ppm), width=1.2)
-                mx, my = b.x + b.w / 2, b.y + b.h / 2
-                dx0, dy0, dx1, dy1 = {"N": (mx - DOOR_W / 2, b.y - DOOR_T / 2, mx + DOOR_W / 2, b.y + DOOR_T / 2),
-                                      "S": (mx - DOOR_W / 2, b.y + b.h - DOOR_T / 2, mx + DOOR_W / 2, b.y + b.h + DOOR_T / 2),
-                                      "W": (b.x - DOOR_T / 2, my - DOOR_W / 2, b.x + DOOR_T / 2, my + DOOR_W / 2),
-                                      "E": (b.x + b.w - DOOR_T / 2, my - DOOR_W / 2, b.x + b.w + DOOR_T / 2, my + DOOR_W / 2)}[b.door]
-                Color(0.35, 0.2, 0.1, 1)
-                Rectangle(pos=(X(dx0), Y(dy1)), size=((dx1 - dx0) * ppm, (dy1 - dy0) * ppm))
+            # Інтер'єр будівлі, у якій стоїть гравець (решта будівель — дахи, див. нижче)
+            cur = st.cur_building
+            if cur >= 0:
+                self._draw_interior(st, cur, X, Y, ppm)
 
             # Зомбі: колір за станом, білий спалах при влучанні, риска = куди дивиться
             zx, zy, zh, zs, zf = vis["zombies"]
@@ -254,6 +288,11 @@ class GameView(Widget):
                 Color(1, 1, 1, 0.8)
                 reach = config.PLAYER["melee_range"] * ppm
                 Line(points=[cx, cy, cx + hx * reach, cy + hy * reach], width=3)
+
+            # Дахи всіх інших будівель (приховують зомбі й лут усередині)
+            for i in vis["buildings"]:
+                if i != cur:
+                    self._draw_roof(st.world.buildings[i], X, Y, ppm)
 
             # Крони дерев зверху (напівпрозорі, щоб гравця й зомбі було видно під ними)
             Color(0.07, 0.30, 0.12, 0.78)
@@ -289,11 +328,11 @@ class GameScreen(Screen):
         self.joystick = Joystick(size_hint=(None, None), size=(dp(150), dp(150)), pos=(dp(24), dp(24)))
         self.view = GameView(self.joystick)
 
-        self.hud = Label(text="", size_hint=(None, None), size=(dp(300), dp(24)),
+        self.hud = Label(text="", size_hint=(None, None), size=(dp(300), dp(40)),
                          pos_hint={"x": 0.01, "top": 0.93}, font_size="12sp", halign="left")
         self.hud.bind(size=lambda w, s: setattr(w, "text_size", s))
         self.msg = Label(text="", size_hint=(1, None), height=dp(40),
-                         pos_hint={"center_x": 0.5, "center_y": 0.7}, font_size="18sp", color=(1, 0.4, 0.4, 1))
+                         pos_hint={"center_x": 0.5, "center_y": 0.7}, font_size="18sp", color=(1, 0.85, 0.4, 1))
         self.view.on_hud = self._set_hud
 
         back = Button(text="Карта", size_hint=(None, None), size=(dp(84), dp(40)),
@@ -306,18 +345,27 @@ class GameScreen(Screen):
         attack = Button(text="Удар", size_hint=(None, None), size=(dp(84), dp(84)),
                         pos_hint={"right": 0.97, "y": 0.04}, background_color=(0.9, 0.35, 0.3, 1),
                         on_press=lambda *_: setattr(self.view, "attack_req", True))
+        self.search_btn = Button(text="Обшукати", size_hint=(None, None), size=(dp(100), dp(56)),
+                                 pos_hint={"right": 0.97, "y": 0.30}, background_color=(0.3, 0.7, 0.4, 1),
+                                 opacity=0, disabled=True,
+                                 on_press=lambda *_: setattr(self.view, "interact_req", True))
         sprint = Button(text="Біг", size_hint=(None, None), size=(dp(72), dp(72)),
                         pos_hint={"right": 0.72, "y": 0.04}, background_color=(0.95, 0.8, 0.3, 1))
         # Утримування рахуємо за станом кнопки: on_release не спрацьовує, якщо палець зсунули з кнопки
         sprint.bind(state=lambda _w, v: setattr(self.view, "sprint_btn", v == "down"))
 
-        for w in (self.view, self.hud, self.msg, back, zin, zout, attack, sprint, self.joystick):
+        for w in (self.view, self.hud, self.msg, back, zin, zout, attack, sprint, self.search_btn, self.joystick):
             root.add_widget(w)                                   # джойстик останнім = першим отримує дотик
         self.add_widget(root)
 
-    def _set_hud(self, text, message):
+    def _set_hud(self, text, message, can_search=False, progress=-1.0):
         self.hud.text = text
         self.msg.text = message
+        self.search_btn.opacity = 1.0 if can_search else 0.0
+        self.search_btn.disabled = not can_search
+        self.search_btn.text = "Обшукати" if progress < 0 else f"{int(progress * 100)}%"
+        if progress >= 0:
+            self.search_btn.opacity = 1.0
 
     def enter(self, state):
         if self.view.state is not state:

@@ -206,3 +206,42 @@ ZOMBIES = {
     "horde_leash_m": 10,                       # групові не відходять далі від свого місця
     "attack_range_m": 1.1, "attack_dmg": 10, "attack_cd_s": 1.0,
 }
+
+
+# --- Інтер'єри ------------------------------------------------------------
+# Сітка 0.5 м: стіни товщиною 0.5 м, двері 1.5 м, кімнати від 3 м.
+INTERIOR = {
+    "min_room_cells": 6,                       # мінімальний розмір кімнати (6 клітинок = 3 м)
+    "door_cells": 3,                           # ширина дверного отвору (3 клітинки = 1.5 м)
+    # splits = макс. глибина поділу на кімнати, p = ймовірність ділити, min_area = м2, менше не ділимо
+    "plan": {
+        "house":     {"splits": 3, "p": 0.9, "min_area": 18},
+        "farm":      {"splits": 2, "p": 0.9, "min_area": 25},
+        "shop":      {"splits": 1, "p": 0.8, "min_area": 60},
+        "pharmacy":  {"splits": 1, "p": 0.7, "min_area": 40},
+        "warehouse": {"splits": 1, "p": 0.5, "min_area": 120},
+        "gas":       {"splits": 1, "p": 0.7, "min_area": 60},
+        "camping":   {"splits": 0, "p": 0.0, "min_area": 999},
+    },
+}
+
+# Лут контейнерів: тип -> [(ресурс, мін, макс, ймовірність)]. Ключ "тип_будівля" має пріоритет.
+LOOT = {
+    "fridge":   [("food", 1, 3, 0.9)],
+    "cupboard": [("food", 0, 2, 0.7), ("materials", 0, 1, 0.3)],
+    "counter":  [("food", 0, 2, 0.5), ("meds", 0, 1, 0.3)],
+    "wardrobe": [("materials", 0, 1, 0.4)],
+    "dresser":  [("meds", 0, 1, 0.35), ("materials", 0, 1, 0.3)],
+    "shelf":    [("food", 0, 2, 0.5), ("materials", 0, 2, 0.4)],
+    "shelf_shop":      [("food", 1, 3, 0.85), ("materials", 0, 1, 0.3)],
+    "shelf_pharmacy":  [("meds", 1, 3, 0.9)],
+    "shelf_warehouse": [("materials", 2, 5, 0.9), ("fuel", 0, 1, 0.3)],
+    "shelf_gas":       [("fuel", 1, 2, 0.6), ("food", 0, 2, 0.6)],
+    "crate":    [("materials", 1, 3, 0.8), ("food", 0, 2, 0.4)],
+    "crate_warehouse": [("materials", 2, 5, 0.9), ("fuel", 0, 2, 0.4)],
+    "crate_farm":      [("food", 1, 4, 0.8), ("materials", 0, 2, 0.4)],
+    "crate_camping":   [("food", 1, 3, 0.7), ("fuel", 0, 1, 0.3)],
+}
+RESOURCE_LABELS = {"food": "Їжа", "meds": "Ліки", "fuel": "Пальне", "materials": "Матеріали"}
+SEARCH_TIME = {"fridge": 1.5, "cupboard": 1.5, "counter": 1.5, "wardrobe": 2.0, "dresser": 1.5,
+               "shelf": 2.0, "crate": 2.5}       # секунд на обшук контейнера
