@@ -191,6 +191,8 @@ class SplashScreen(Screen):
         self._t = 0.0
         self._cast = []                                   # (аркуш, зсув x, швидкість)
         root = FloatLayout()
+        self.art = Widget()                               # малюємо в окремому віджеті: canvas.before екрана чіпати не можна
+        root.add_widget(self.art)
         self.title = Label(text=TITLE, font_size="42sp", bold=True, color=(0.92, 0.35, 0.28, 1),
                            pos_hint={"center_x": 0.5, "center_y": 0.62}, opacity=0)
         self.sub = Label(text=SUBTITLE, font_size="16sp", color=(0.8, 0.8, 0.78, 1),
@@ -200,7 +202,7 @@ class SplashScreen(Screen):
         for w in (self.title, self.sub, self.hint):
             root.add_widget(w)
         self.add_widget(root)
-        self.bind(size=lambda *_: self._draw(), pos=lambda *_: self._draw())
+        self.art.bind(size=lambda *_: self._draw(), pos=lambda *_: self._draw())
 
     def on_enter(self, *args):
         if not self._cast:                                # аркуші спрайтів створюємо вже в GL-контексті
@@ -233,26 +235,27 @@ class SplashScreen(Screen):
         return True
 
     def _draw(self):
-        c = self.canvas.before
+        a = self.art
+        c = a.canvas
         c.clear()
         with c:
             Color(*BG, 1)
-            Rectangle(pos=self.pos, size=self.size)
+            Rectangle(pos=a.pos, size=a.size)
             Color(0.1, 0.12, 0.13, 1)                     # «земля»
-            Rectangle(pos=self.pos, size=(self.width, self.height * 0.22))
+            Rectangle(pos=a.pos, size=(a.width, a.height * 0.22))
         if not self._cast:
             return
         ppx = dp(5)
         with c:
             for sheet, off, _ in self._cast:
-                x = (self._t * dp(55) + off * dp(40)) % (self.width + dp(160)) - dp(80)
+                x = (self._t * dp(55) + off * dp(40)) % (a.width + dp(160)) - dp(80)
                 phase = self._t * 1.3 + off
                 frame = sprites.WALK0 + int(phase * 4 % 4)
                 reg = GameView._frame(sheet, 0, frame)
                 Color(0, 0, 0, 0.3)
-                Ellipse(pos=(x - dp(22), self.y + self.height * 0.09 - dp(6)), size=(dp(44), dp(12)))
+                Ellipse(pos=(x - dp(22), a.y + a.height * 0.09 - dp(6)), size=(dp(44), dp(12)))
                 Color(1, 1, 1, 1)
-                Rectangle(texture=reg, pos=(x - sprites.W / 2 * ppx, self.y + self.height * 0.09),
+                Rectangle(texture=reg, pos=(x - sprites.W / 2 * ppx, a.y + a.height * 0.09),
                           size=(sprites.W * ppx, sprites.H * ppx))
 
 
