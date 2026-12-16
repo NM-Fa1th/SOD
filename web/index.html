@@ -1,0 +1,2861 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ЗАПУСТІННЯ</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;background:#0b0b0e;overflow:hidden;font-family:system-ui,sans-serif;color:#eee;touch-action:none}
+#c{position:fixed;left:0;top:0;display:block}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;text-align:center}
+#splash{pointer-events:none}
+#title{font-size:min(12vw,56px);font-weight:800;color:#eb5a47;letter-spacing:3px;margin-top:-30vh}
+#subtitle{color:#ccc;font-size:16px}.hint{color:#888;font-size:12px;position:absolute;bottom:14px}
+#menu,#pause{background:rgba(10,10,14,.88)}
+#menu-title{font-size:34px;font-weight:800;color:#eb5a47;margin:0}
+button{font:inherit;color:#fff;background:#2b303a;border:0;border-radius:10px;padding:14px 18px;min-width:56px}
+button:active{filter:brightness(1.4)}button:disabled{opacity:.4}
+.big{width:min(320px,80vw);font-size:19px}.green{background:#3b8f4e}
+.row{display:flex;gap:8px;align-items:center;justify-content:center}
+#seed{min-width:150px;font-size:14px}
+#progress{display:none;width:min(320px,80vw);height:16px;background:#333;border-radius:8px;overflow:hidden}#bar{height:100%;width:0;background:#4ac}
+#status{font-size:13px;color:#aaa;min-height:18px}
+#hud,#mapui{position:fixed;inset:0;display:none;pointer-events:none}
+#hud button,#mapui button{pointer-events:auto;position:absolute}
+.rb{width:84px;height:84px;border-radius:50%;font-size:15px;background:rgba(255,255,255,.18);border:2px solid rgba(255,255,255,.35);padding:0}
+#btn-attack{right:18px;bottom:30px}#btn-sprint{right:112px;bottom:30px;width:70px;height:70px}
+#btn-search{right:36px;bottom:128px;display:none;background:rgba(255,210,74,.35);border-color:#ffd24a}
+#btn-menu{right:8px;top:8px}#btn-map{right:70px;top:8px}
+#hud .sm,#mapui .sm{padding:8px 12px;background:rgba(0,0,0,.55)}
+#stick{position:fixed;display:none;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.3);pointer-events:none}
+#knob{position:absolute;left:35px;top:35px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.5)}
+#map-back{left:8px;bottom:14px}#map-me{left:90px;bottom:14px}#map-in{right:8px;bottom:70px}#map-out{right:8px;bottom:14px}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="splash" class="screen"><div id="title"></div><div id="subtitle"></div><div class="hint">торкніться, щоб продовжити</div></div>
+<div id="menu" class="screen"><h1 id="menu-title"></h1>
+ <div class="row"><button id="seed-prev">‹</button><button id="seed" disabled>Seed</button><button id="seed-next">›</button></div>
+ <button id="seed-rand" class="big">Випадковий seed</button>
+ <div id="menu-btns" style="display:flex;flex-direction:column;gap:12px;align-items:center">
+  <button id="btn-new" class="big green">Нова гра</button><button id="btn-continue" class="big" disabled>Продовжити</button><button id="btn-quit" class="big">Вихід</button></div>
+ <div id="progress"><div id="bar"></div></div><div id="status"></div></div>
+<div id="pause" class="screen"><h1 style="margin:0">Пауза</h1>
+ <button id="btn-resume" class="big green">Продовжити</button><button id="btn-pmap" class="big">Карта</button><button id="btn-tomenu" class="big">У головне меню</button></div>
+<div id="hud"><div id="stick"><div id="knob"></div></div>
+ <button id="btn-attack" class="rb">Удар</button><button id="btn-sprint" class="rb">Біг</button><button id="btn-search" class="rb">Обшукати</button>
+ <button id="btn-menu" class="sm">☰</button><button id="btn-map" class="sm">Карта</button></div>
+<div id="mapui"><button id="map-back" class="sm">← Назад</button><button id="map-me" class="sm">Я тут</button><button id="map-in" class="sm">＋</button><button id="map-out" class="sm">−</button></div>
+<script id="bundle">// Автогенеровано з config.py (python3 web/mkconfig.py). Не редагувати вручну.
+const CONFIG = {
+ "BASES": {
+  "max_count": 6,
+  "town_count": 2,
+  "radius_cells": [
+   12,
+   20
+  ],
+  "radius_cells_town": [
+   26,
+   34
+  ],
+  "edge_margin": 40,
+  "min_dist": 90,
+  "ref_dist": 220,
+  "dist_power": 1.5,
+  "shape": {
+   "village": {
+    "elong": [
+     1.0,
+     1.7
+    ],
+    "harmonics": [
+     1,
+     2
+    ],
+    "amp": [
+     0.08,
+     0.2
+    ]
+   },
+   "town": {
+    "elong": [
+     1.0,
+     2.0
+    ],
+    "harmonics": [
+     2,
+     3
+    ],
+    "amp": [
+     0.14,
+     0.32
+    ]
+   }
+  },
+  "biome_weight": {
+   "field": 1.0,
+   "forest": 0.35,
+   "swamp": 0.03
+  }
+ },
+ "BIOMES": [
+  {
+   "name": "swamp",
+   "label": "болото",
+   "percent": 8,
+   "color": [
+    74,
+    98,
+    78
+   ]
+  },
+  {
+   "name": "field",
+   "label": "поле",
+   "percent": 35,
+   "color": [
+    160,
+    184,
+    96
+   ]
+  },
+  {
+   "name": "forest",
+   "label": "ліс",
+   "percent": 52,
+   "color": [
+    46,
+    104,
+    52
+   ]
+  },
+  {
+   "name": "water",
+   "label": "вода",
+   "percent": 5,
+   "color": [
+    52,
+    112,
+    170
+   ],
+   "overlay": true
+  }
+ ],
+ "BIOME_NOISE": {
+  "scale": 4,
+  "octaves": 4,
+  "persistence": 0.5
+ },
+ "BUILD": {
+  "gap_m": 5,
+  "town_gap_m": 2,
+  "road_gap_m": 3,
+  "attempts": 150,
+  "town_falloff": [
+   [
+    0,
+    1.0
+   ],
+   [
+    12,
+    0.3
+   ],
+   [
+    35,
+    0.0
+   ]
+  ]
+ },
+ "BUILDINGS": {
+  "house": {
+   "town_boost": 10.0,
+   "label": "будинок",
+   "count": 200,
+   "color": [
+    232,
+    204,
+    140
+   ],
+   "size": [
+    [
+     8,
+     12
+    ],
+    [
+     7,
+     10
+    ]
+   ],
+   "biome_weight": {
+    "field": 1.0,
+    "forest": 0.3,
+    "swamp": 0.0
+   },
+   "base_curve": [
+    [
+     0,
+     1.0
+    ],
+    [
+     10,
+     0.5
+    ],
+    [
+     30,
+     0.08
+    ],
+    [
+     80,
+     0.02
+    ],
+    [
+     180,
+     0.005
+    ]
+   ],
+   "road_curve": [
+    [
+     0,
+     1.0
+    ],
+    [
+     3,
+     1.0
+    ],
+    [
+     6,
+     0.35
+    ],
+    [
+     12,
+     0.1
+    ],
+    [
+     30,
+     0.04
+    ],
+    [
+     60,
+     0.02
+    ]
+   ]
+  },
+  "shop": {
+   "town_boost": 6.0,
+   "label": "магазин",
+   "count": 16,
+   "color": [
+    60,
+    120,
+    225
+   ],
+   "size": [
+    [
+     12,
+     16
+    ],
+    [
+     10,
+     13
+    ]
+   ],
+   "biome_weight": {
+    "field": 1.0,
+    "forest": 0.25,
+    "swamp": 0.0
+   },
+   "base_curve": [
+    [
+     0,
+     1.0
+    ],
+    [
+     10,
+     0.3
+    ],
+    [
+     30,
+     0.03
+    ],
+    [
+     60,
+     0.002
+    ]
+   ],
+   "road_curve": [
+    [
+     0,
+     1.0
+    ],
+    [
+     5,
+     0.8
+    ],
+    [
+     15,
+     0.4
+    ],
+    [
+     40,
+     0.05
+    ]
+   ]
+  },
+  "pharmacy": {
+   "town_boost": 6.0,
+   "label": "аптека",
+   "count": 5,
+   "color": [
+    235,
+    70,
+    150
+   ],
+   "size": [
+    [
+     8,
+     10
+    ],
+    [
+     8,
+     10
+    ]
+   ],
+   "biome_weight": {
+    "field": 1.0,
+    "forest": 0.2,
+    "swamp": 0.0
+   },
+   "base_curve": [
+    [
+     0,
+     1.0
+    ],
+    [
+     8,
+     0.3
+    ],
+    [
+     25,
+     0.02
+    ],
+    [
+     50,
+     0.001
+    ]
+   ],
+   "road_curve": [
+    [
+     0,
+     1.0
+    ],
+    [
+     5,
+     0.8
+    ],
+    [
+     15,
+     0.4
+    ],
+    [
+     40,
+     0.05
+    ]
+   ]
+  },
+  "warehouse": {
+   "label": "склад",
+   "count": 6,
+   "color": [
+    120,
+    120,
+    135
+   ],
+   "size": [
+    [
+     20,
+     28
+    ],
+    [
+     14,
+     18
+    ]
+   ],
+   "biome_weight": {
+    "field": 1.0,
+    "forest": 0.2,
+    "swamp": 0.0
+   },
+   "base_curve": [
+    [
+     0,
+     0.1
+    ],
+    [
+     15,
+     0.8
+    ],
+    [
+     45,
+     1.0
+    ],
+    [
+     120,
+     0.2
+    ]
+   ],
+   "road_curve": [
+    [
+     0,
+     1.0
+    ],
+    [
+     6,
+     0.8
+    ],
+    [
+     20,
+     0.1
+    ]
+   ]
+  },
+  "gas": {
+   "label": "заправка",
+   "count": 4,
+   "color": [
+    250,
+    205,
+    40
+   ],
+   "size": [
+    [
+     14,
+     18
+    ],
+    [
+     10,
+     12
+    ]
+   ],
+   "biome_weight": {
+    "field": 1.0,
+    "forest": 0.3,
+    "swamp": 0.0
+   },
+   "base_curve": [
+    [
+     0,
+     0.1
+    ],
+    [
+     20,
+     0.5
+    ],
+    [
+     80,
+     1.0
+    ]
+   ],
+   "road_curve": [
+    [
+     0,
+     1.0
+    ],
+    [
+     3,
+     0.5
+    ],
+    [
+     8,
+     0.05
+    ]
+   ]
+  },
+  "farm": {
+   "label": "ферма",
+   "count": 8,
+   "color": [
+    160,
+    95,
+    50
+   ],
+   "size": [
+    [
+     14,
+     20
+    ],
+    [
+     10,
+     14
+    ]
+   ],
+   "biome_weight": {
+    "field": 1.0,
+    "forest": 0.08,
+    "swamp": 0.0
+   },
+   "base_curve": [
+    [
+     0,
+     0.05
+    ],
+    [
+     30,
+     0.4
+    ],
+    [
+     70,
+     1.0
+    ],
+    [
+     200,
+     0.6
+    ]
+   ],
+   "road_curve": [
+    [
+     0,
+     1.0
+    ],
+    [
+     10,
+     0.7
+    ],
+    [
+     30,
+     0.25
+    ],
+    [
+     80,
+     0.05
+    ]
+   ]
+  },
+  "camping": {
+   "label": "кемпінг",
+   "count": 8,
+   "color": [
+    255,
+    135,
+    0
+   ],
+   "size": [
+    [
+     10,
+     14
+    ],
+    [
+     10,
+     14
+    ]
+   ],
+   "biome_weight": {
+    "field": 0.15,
+    "forest": 1.0,
+    "swamp": 0.1
+   },
+   "base_curve": [
+    [
+     0,
+     0.0
+    ],
+    [
+     15,
+     0.05
+    ],
+    [
+     60,
+     0.6
+    ],
+    [
+     120,
+     1.0
+    ]
+   ],
+   "road_curve": [
+    [
+     0,
+     0.2
+    ],
+    [
+     8,
+     1.0
+    ],
+    [
+     30,
+     0.6
+    ],
+    [
+     80,
+     0.1
+    ]
+   ]
+  }
+ },
+ "CELL_M": 4,
+ "DIRT": {
+  "min_road_dist": 5,
+  "blocked_cost": 200
+ },
+ "INTERIOR": {
+  "min_room_cells": 6,
+  "door_cells": 3,
+  "plan": {
+   "house": {
+    "splits": 3,
+    "p": 0.9,
+    "min_area": 18
+   },
+   "farm": {
+    "splits": 2,
+    "p": 0.9,
+    "min_area": 25
+   },
+   "shop": {
+    "splits": 1,
+    "p": 0.8,
+    "min_area": 60
+   },
+   "pharmacy": {
+    "splits": 1,
+    "p": 0.7,
+    "min_area": 40
+   },
+   "warehouse": {
+    "splits": 1,
+    "p": 0.5,
+    "min_area": 120
+   },
+   "gas": {
+    "splits": 1,
+    "p": 0.7,
+    "min_area": 60
+   },
+   "camping": {
+    "splits": 0,
+    "p": 0.0,
+    "min_area": 999
+   }
+  }
+ },
+ "LOOT": {
+  "fridge": [
+   [
+    "food",
+    1,
+    3,
+    0.9
+   ]
+  ],
+  "cupboard": [
+   [
+    "food",
+    0,
+    2,
+    0.7
+   ],
+   [
+    "materials",
+    0,
+    1,
+    0.3
+   ]
+  ],
+  "counter": [
+   [
+    "food",
+    0,
+    2,
+    0.5
+   ],
+   [
+    "meds",
+    0,
+    1,
+    0.3
+   ]
+  ],
+  "wardrobe": [
+   [
+    "materials",
+    0,
+    1,
+    0.4
+   ]
+  ],
+  "dresser": [
+   [
+    "meds",
+    0,
+    1,
+    0.35
+   ],
+   [
+    "materials",
+    0,
+    1,
+    0.3
+   ]
+  ],
+  "shelf": [
+   [
+    "food",
+    0,
+    2,
+    0.5
+   ],
+   [
+    "materials",
+    0,
+    2,
+    0.4
+   ]
+  ],
+  "shelf_shop": [
+   [
+    "food",
+    1,
+    3,
+    0.85
+   ],
+   [
+    "materials",
+    0,
+    1,
+    0.3
+   ]
+  ],
+  "shelf_pharmacy": [
+   [
+    "meds",
+    1,
+    3,
+    0.9
+   ]
+  ],
+  "shelf_warehouse": [
+   [
+    "materials",
+    2,
+    5,
+    0.9
+   ],
+   [
+    "fuel",
+    0,
+    1,
+    0.3
+   ]
+  ],
+  "shelf_gas": [
+   [
+    "fuel",
+    1,
+    3,
+    0.9
+   ],
+   [
+    "food",
+    0,
+    2,
+    0.6
+   ]
+  ],
+  "crate": [
+   [
+    "materials",
+    1,
+    3,
+    0.8
+   ],
+   [
+    "food",
+    0,
+    2,
+    0.4
+   ]
+  ],
+  "crate_warehouse": [
+   [
+    "materials",
+    2,
+    5,
+    0.9
+   ],
+   [
+    "fuel",
+    0,
+    2,
+    0.6
+   ]
+  ],
+  "crate_farm": [
+   [
+    "food",
+    1,
+    4,
+    0.8
+   ],
+   [
+    "materials",
+    0,
+    2,
+    0.4
+   ],
+   [
+    "fuel",
+    0,
+    1,
+    0.35
+   ]
+  ],
+  "crate_camping": [
+   [
+    "food",
+    1,
+    3,
+    0.7
+   ],
+   [
+    "fuel",
+    0,
+    1,
+    0.3
+   ]
+  ],
+  "bag": [
+   [
+    "food",
+    1,
+    2,
+    0.7
+   ],
+   [
+    "materials",
+    0,
+    1,
+    0.4
+   ],
+   [
+    "meds",
+    0,
+    1,
+    0.3
+   ]
+  ],
+  "car": [
+   [
+    "fuel",
+    0,
+    2,
+    0.5
+   ],
+   [
+    "materials",
+    0,
+    2,
+    0.5
+   ],
+   [
+    "meds",
+    0,
+    1,
+    0.2
+   ],
+   [
+    "food",
+    0,
+    1,
+    0.25
+   ]
+  ],
+  "dumpster": [
+   [
+    "food",
+    0,
+    1,
+    0.4
+   ],
+   [
+    "materials",
+    0,
+    2,
+    0.5
+   ]
+  ],
+  "crate_out": [
+   [
+    "materials",
+    1,
+    3,
+    0.7
+   ],
+   [
+    "food",
+    0,
+    2,
+    0.4
+   ],
+   [
+    "fuel",
+    0,
+    1,
+    0.25
+   ]
+  ]
+ },
+ "LOOT_COUNT": {
+  "tiers": [
+   [
+    100,
+    2
+   ],
+   [
+    200,
+    3
+   ],
+   [
+    350,
+    5
+   ],
+   [
+    1000000000.0,
+    7
+   ]
+  ],
+  "kind_mean": {
+   "camping": 1
+  },
+  "empty_p": 0.1
+ },
+ "MAP_CELLS": 500,
+ "NATURE": {
+  "tree_cell_m": 2,
+  "tree_max_p": 0.22,
+  "tree_biome": {
+   "forest": 1.0,
+   "swamp": 0.4,
+   "field": 0.05
+  },
+  "tree_radius": [
+   1.5,
+   3.2
+  ],
+  "blur_m": 16,
+  "clump_scale": 14,
+  "clump_range": [
+   0.35,
+   0.65
+  ],
+  "clump_floor": 0.2,
+  "road_clear_m": 3,
+  "building_clear_m": 5,
+  "base_factor": {
+   "town": 0.1,
+   "village": 0.35
+  },
+  "rock_biome": {
+   "field": 1.0,
+   "forest": 0.6,
+   "swamp": 0.25
+  },
+  "rock_base_curve": [
+   [
+    0,
+    0.03
+   ],
+   [
+    15,
+    0.2
+   ],
+   [
+    60,
+    0.8
+   ],
+   [
+    140,
+    1.0
+   ]
+  ],
+  "rock_clump_scale": 10,
+  "rock_clump_range": [
+   0.45,
+   0.7
+  ],
+  "rock_clump_floor": 0.1,
+  "rock_rate": 0.06,
+  "rock_radius": [
+   0.4,
+   2.4
+  ]
+ },
+ "OUTDOOR": {
+  "cars": 70,
+  "car_road_weight": {
+   "1": 0.7,
+   "2": 0.5,
+   "3": 1.0,
+   "4": 0.25
+  },
+  "cars_per_gas": [
+   2,
+   4
+  ],
+  "bags_per_camp": [
+   1,
+   3
+  ],
+  "bags_random": 28,
+  "dumpsters": 40,
+  "crates_per_site": [
+   1,
+   3
+  ],
+  "door_clear_m": 3.5
+ },
+ "PLAYER": {
+  "hp": 100,
+  "stamina": 100,
+  "jog_kmh": [
+   9.6,
+   14.4
+  ],
+  "sprint_boost": [
+   1.517,
+   1.75
+  ],
+  "sprint_seconds": [
+   40,
+   60
+  ],
+  "stamina_regen": 4,
+  "exhaust_recover": 25,
+  "melee_dmg": 35,
+  "melee_range": 1.7,
+  "melee_arc_deg": 130,
+  "melee_cd": 0.55,
+  "melee_cost": 8,
+  "knockback": 0.9,
+  "noise": {
+   "idle": 2,
+   "walk": 6,
+   "jog": 10,
+   "sprint": 24,
+   "attack": 18
+  },
+  "hp_regen": 2.0,
+  "hp_regen_delay": 10
+ },
+ "RESOURCE_LABELS": {
+  "food": "Їжа",
+  "meds": "Ліки",
+  "fuel": "Пальне",
+  "materials": "Матеріали"
+ },
+ "ROADS": {
+  "biome_cost": {
+   "field": 1.0,
+   "forest": 2.2,
+   "swamp": 6.0,
+   "water": 30.0
+  },
+  "noise_strength": 0.75,
+  "noise_scale": 16,
+  "road_discount": 0.35,
+  "extra_edges": 2,
+  "side_roads": 10,
+  "side_len": [
+   30,
+   110
+  ],
+  "side_margin": 10,
+  "side_biome_weight": {
+   "field": 1.0,
+   "forest": 0.8,
+   "swamp": 0.05
+  },
+  "astar_weight": 1.6
+ },
+ "SEARCH_TIME": {
+  "fridge": 1.5,
+  "cupboard": 1.5,
+  "counter": 1.5,
+  "wardrobe": 2.0,
+  "dresser": 1.5,
+  "shelf": 2.0,
+  "crate": 2.5,
+  "bag": 1.2,
+  "car": 3.0,
+  "dumpster": 2.5,
+  "crate_out": 2.5
+ },
+ "SEED": 12345,
+ "STREETS": {
+  "margin": 2,
+  "town": {
+   "spacing": [
+    10,
+    13
+   ],
+   "keep_extra": 0.65,
+   "keep_stub": 0.5
+  },
+  "village": {
+   "branches": [
+    1,
+    2
+   ],
+   "keep_stub": 0.85
+  }
+ },
+ "WARP": {
+  "biome": {
+   "amp": 28,
+   "scale": 5
+  },
+  "water": {
+   "amp": 14,
+   "scale": 8
+  }
+ },
+ "WATER_NOISE": {
+  "scale": 6,
+  "octaves": 3,
+  "persistence": 0.35
+ },
+ "ZOMBIES": {
+  "speed_var": [
+   0.8,
+   1.25
+  ],
+  "burst": {
+   "boost": [
+    1.1,
+    1.3
+   ],
+   "seconds": [
+    5,
+    7
+   ],
+   "rate_alert": 0.04,
+   "rate_idle": 0.008
+  },
+  "wanderers": 220,
+  "horde": {
+   "town": 28,
+   "village": 8
+  },
+  "spawn_safe_m": 45,
+  "wander_biome": {
+   "field": 1.0,
+   "forest": 0.5,
+   "swamp": 0.2
+  },
+  "wander_road_curve": [
+   [
+    0,
+    1.0
+   ],
+   [
+    10,
+    0.7
+   ],
+   [
+    40,
+    0.4
+   ]
+  ],
+  "hp": 100,
+  "active_m": 70,
+  "sight_m": 22,
+  "fov_deg": 130,
+  "close_sense_m": 3.0,
+  "speed": {
+   "wander": 1.04,
+   "horde_idle": 0.46,
+   "investigate": 1.84,
+   "chase": 2.76
+  },
+  "lose_s": 5.0,
+  "alert_m": 12,
+  "horde_leash_m": 10,
+  "attack_range_m": 1.1,
+  "attack_dmg": 10,
+  "attack_cd_s": 1.0
+ }
+};
+
+// ---------- Утиліти: ГВЧ, шум, відстані, купа, інтерполяція ----------
+"use strict";
+
+function hashSeed(str) {            // cyrb53 -> 32 біти
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h1 ^ h2) >>> 0;
+}
+
+class RNG {
+  constructor(seed, tag) { this.s = hashSeed(seed + ":" + tag) >>> 0; }
+  random() {                         // mulberry32
+    let t = (this.s += 0x6D2B79F5) >>> 0;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  uniform(a, b) { return a + (b - a) * this.random(); }
+  int(lo, hi) { return lo + Math.floor(this.random() * (hi - lo + 1)); }      // включно
+  pick(arr) { return arr[Math.floor(this.random() * arr.length)]; }
+  shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  perm(n) { const a = new Array(n); for (let i = 0; i < n; i++) a[i] = i; return this.shuffle(a); }
+  poisson(lam) {
+    if (lam <= 0) return 0;
+    const L = Math.exp(-lam); let k = 0, p = 1;
+    do { k++; p *= this.random(); } while (p > L);
+    return k - 1;
+  }
+  normal() { let u = 0, v = 0; while (u === 0) u = this.random(); v = this.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+  // індекс за вагами (cdf будується один раз через makeCdf)
+  weighted(w) { let tot = 0; for (let i = 0; i < w.length; i++) tot += w[i]; if (tot <= 0) return -1; let r = this.random() * tot; for (let i = 0; i < w.length; i++) { r -= w[i]; if (r < 0) return i; } return w.length - 1; }
+}
+
+function makeCdf(w) { const c = new Float64Array(w.length); let s = 0; for (let i = 0; i < w.length; i++) { s += w[i]; c[i] = s; } return c; }
+function searchRight(cdf, v) { let lo = 0, hi = cdf.length; while (lo < hi) { const m = (lo + hi) >> 1; if (cdf[m] <= v) lo = m + 1; else hi = m; } return lo; }
+
+function curve(points, d) {        // лінійна інтерполяція; поза межами - крайні значення
+  if (d <= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i++) {
+    if (d <= points[i][0]) { const [x0, y0] = points[i - 1], [x1, y1] = points[i]; return y0 + (y1 - y0) * (d - x0) / (x1 - x0); }
+  }
+  return points[points.length - 1][1];
+}
+function curveMap(points, dist) { const o = new Float64Array(dist.length); for (let i = 0; i < dist.length; i++) o[i] = curve(points, dist[i]); return o; }
+
+// ---------- Value noise ----------
+function noiseLayer(rng, size, k) {
+  const gw = k + 2, g = new Float64Array(gw * gw);
+  for (let i = 0; i < g.length; i++) g[i] = rng.random();
+  const ix = new Int32Array(size), tt = new Float64Array(size);
+  for (let i = 0; i < size; i++) { const x = k * i / size; ix[i] = Math.floor(x); const t = x - ix[i]; tt[i] = t * t * (3 - 2 * t); }
+  const out = new Float64Array(size * size);
+  for (let y = 0; y < size; y++) {
+    const r0 = ix[y] * gw, r1 = (ix[y] + 1) * gw, ty = tt[y];
+    for (let x = 0; x < size; x++) {
+      const c0 = ix[x], tx = tt[x];
+      out[y * size + x] = (g[r0 + c0] * (1 - tx) + g[r0 + c0 + 1] * tx) * (1 - ty) + (g[r1 + c0] * (1 - tx) + g[r1 + c0 + 1] * tx) * ty;
+    }
+  }
+  return out;
+}
+function valueNoise(rng, size, scale, octaves, persistence) {
+  const out = new Float64Array(size * size);
+  let amp = 1, total = 0;
+  for (let o = 0; o < octaves; o++) {
+    const l = noiseLayer(rng, size, Math.max(1, Math.floor(scale * 2 ** o)));
+    for (let i = 0; i < out.length; i++) out[i] += amp * l[i];
+    total += amp; amp *= persistence;
+  }
+  for (let i = 0; i < out.length; i++) out[i] /= total;
+  return out;
+}
+function warpField(rng, field, n, amp, scale) {
+  const dx = valueNoise(rng, n, scale, 3, 0.5), dy = valueNoise(rng, n, scale, 3, 0.5);
+  const out = new Float64Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = y * n + x;
+    const sx = Math.min(Math.max(x + (dx[i] - 0.5) * 2 * amp, 0), n - 1.001);
+    const sy = Math.min(Math.max(y + (dy[i] - 0.5) * 2 * amp, 0), n - 1.001);
+    const x0 = Math.floor(sx), y0 = Math.floor(sy), fx = sx - x0, fy = sy - y0, j = y0 * n + x0;
+    out[i] = (field[j] * (1 - fx) + field[j + 1] * fx) * (1 - fy) + (field[j + n] * (1 - fx) + field[j + n + 1] * fx) * fy;
+  }
+  return out;
+}
+function quantile(arr, q) {          // arr: TypedArray; q 0..1 (лінійна інтерполяція як у numpy)
+  const s = Float64Array.from(arr).sort();
+  const pos = q * (s.length - 1), lo = Math.floor(pos), hi = Math.min(lo + 1, s.length - 1);
+  return s[lo] + (s[hi] - s[lo]) * (pos - lo);
+}
+
+// ---------- Відстані: chamfer 2 проходи (1 / sqrt2) ----------
+function distanceTransform(mask, w, h) {   // mask: Uint8Array (1 = джерело). Повертає Float32Array
+  const d = new Float32Array(w * h), SQ = Math.SQRT2;
+  for (let i = 0; i < d.length; i++) d[i] = mask[i] ? 0 : 1e9;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; let v = d[i];
+    if (x > 0) v = Math.min(v, d[i - 1] + 1);
+    if (y > 0) {
+      v = Math.min(v, d[i - w] + 1);
+      if (x > 0) v = Math.min(v, d[i - w - 1] + SQ);
+      if (x < w - 1) v = Math.min(v, d[i - w + 1] + SQ);
+    }
+    d[i] = v;
+  }
+  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) {
+    const i = y * w + x; let v = d[i];
+    if (x < w - 1) v = Math.min(v, d[i + 1] + 1);
+    if (y < h - 1) {
+      v = Math.min(v, d[i + w] + 1);
+      if (x < w - 1) v = Math.min(v, d[i + w + 1] + SQ);
+      if (x > 0) v = Math.min(v, d[i + w - 1] + SQ);
+    }
+    d[i] = v;
+  }
+  return d;
+}
+
+// Розмиття рухомим середнім (як у Python: країв повторюється), кілька проходів
+function blurAxis(a, w, h, r, horizontal) {
+  const k = 2 * r + 1, out = new Float32Array(w * h);
+  if (horizontal) {
+    for (let y = 0; y < h; y++) {
+      const base = y * w; let s = 0;
+      for (let i = -r; i <= r; i++) s += a[base + Math.min(Math.max(i, 0), w - 1)];
+      for (let x = 0; x < w; x++) {
+        out[base + x] = s / k;
+        s += a[base + Math.min(x + r + 1, w - 1)] - a[base + Math.max(x - r, 0)];
+      }
+    }
+  } else {
+    for (let x = 0; x < w; x++) {
+      let s = 0;
+      for (let i = -r; i <= r; i++) s += a[Math.min(Math.max(i, 0), h - 1) * w + x];
+      for (let y = 0; y < h; y++) {
+        out[y * w + x] = s / k;
+        s += a[Math.min(y + r + 1, h - 1) * w + x] - a[Math.max(y - r, 0) * w + x];
+      }
+    }
+  }
+  return out;
+}
+function boxBlur(a, w, h, r, passes = 2) {
+  if (r <= 0) return a;
+  for (let p = 0; p < passes; p++) { a = blurAxis(a, w, h, r, false); a = blurAxis(a, w, h, r, true); }
+  return a;
+}
+
+// ---------- A* (бінарна купа на typed arrays) ----------
+const SQRT2 = Math.SQRT2;
+const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, SQRT2], [1, -1, SQRT2], [-1, 1, SQRT2], [-1, -1, SQRT2]];
+function astar(cost, size, start, goal, hmin, hweight) {     // start/goal = [y, x]; повертає масив індексів y*size+x
+  const n = size * size, gy = goal[0], gx = goal[1], s = start[0] * size + start[1], t = gy * size + gx;
+  const g = new Float32Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), closed = new Uint8Array(n);
+  let cap = 1 << 16, hf = new Float64Array(cap), hi = new Int32Array(cap), hn = 0;
+  const hk = hmin * hweight;
+  function push(f, i) {
+    if (hn === cap) { cap *= 2; const nf = new Float64Array(cap), ni = new Int32Array(cap); nf.set(hf); ni.set(hi); hf = nf; hi = ni; }
+    let c = hn++;
+    while (c > 0) { const p = (c - 1) >> 1; if (hf[p] <= f) break; hf[c] = hf[p]; hi[c] = hi[p]; c = p; }
+    hf[c] = f; hi[c] = i;
+  }
+  function pop() {
+    const top = hi[0]; hn--;
+    if (hn > 0) {
+      const f = hf[hn], i = hi[hn]; let c = 0;
+      for (;;) {
+        let l = 2 * c + 1; if (l >= hn) break;
+        if (l + 1 < hn && hf[l + 1] < hf[l]) l++;
+        if (hf[l] >= f) break;
+        hf[c] = hf[l]; hi[c] = hi[l]; c = l;
+      }
+      hf[c] = f; hi[c] = i;
+    }
+    return top;
+  }
+  g[s] = 0; push(0, s);
+  while (hn > 0) {
+    const i = pop();
+    if (closed[i]) continue;
+    if (i === t) break;
+    closed[i] = 1;
+    const y = (i / size) | 0, x = i - y * size, gi = g[i];
+    for (let k = 0; k < 8; k++) {
+      const d = DIRS[k], nx = x + d[0], ny = y + d[1];
+      if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+      const ni = ny * size + nx;
+      if (closed[ni]) continue;
+      const ng = gi + d[2] * cost[ni];
+      if (ng < g[ni]) {
+        g[ni] = ng; prev[ni] = i;
+        const ax = Math.abs(nx - gx), ay = Math.abs(ny - gy);
+        push(ng + (ax + ay + (SQRT2 - 2) * Math.min(ax, ay)) * hk, ni);
+      }
+    }
+  }
+  const path = []; let i = t;
+  while (i !== -1) { path.push(i); i = prev[i]; }
+  return path.reverse();
+}
+
+// ---------- Генерація світу (порт worldgen.py) ----------
+const ROAD_NONE = 0, ROAD_MAIN = 1, ROAD_SIDE = 2, ROAD_STREET = 3, ROAD_DIRT = 4;
+const BIOME_NAMES = CONFIG.BIOMES.map(b => b.name);
+const CM = CONFIG.CELL_M;
+
+class Base {
+  constructor(x, y, radius, kind, elong, rot, harm) { this.x = x; this.y = y; this.radius = radius; this.kind = kind; this.elong = elong; this.rot = rot; this.harm = harm; }
+  static from(o) { return new Base(o.x, o.y, o.radius, o.kind, o.elong, o.rot, o.harm); }
+  edge(dx, dy) {
+    const a = this.radius * Math.sqrt(this.elong), b = this.radius / Math.sqrt(this.elong);
+    const th = Math.atan2(dy, dx), t = th - this.rot;
+    const r = a * b / Math.sqrt((b * Math.cos(t)) ** 2 + (a * Math.sin(t)) ** 2);
+    let m = 1;
+    for (const [k, amp, ph] of this.harm) m += amp * Math.cos(k * th + ph);
+    return r * Math.max(m, 0.55);
+  }
+  inside(dx, dy, shrink = 0) { return Math.hypot(dx, dy) <= this.edge(dx, dy) - shrink; }
+  get reach() { let s = 0; for (const h of this.harm) s += h[1]; return Math.ceil(this.radius * Math.sqrt(this.elong) * (1 + s)) + 1; }
+}
+
+function randomShape(rng, kind, radius) {
+  const sh = CONFIG.BASES.shape[kind];
+  const elong = rng.uniform(sh.elong[0], sh.elong[1]);
+  const ks = rng.shuffle([2, 3, 4, 5, 6]).slice(0, rng.int(sh.harmonics[0], sh.harmonics[1]));
+  const harm = ks.map(k => [k, rng.uniform(sh.amp[0], sh.amp[1]) / (1 + 0.15 * (k - 2)), rng.uniform(0, 2 * Math.PI)]);
+  return new Base(0, 0, radius, kind, elong, rng.uniform(0, Math.PI), harm);
+}
+
+const LAYERS = ["biomes", "bases", "roads", "buildings", "nature", "streets", "dirt"];
+
+function waterMask(biome) {
+  const ids = []; CONFIG.BIOMES.forEach((b, i) => { if (b.name === "water") ids.push(i); });
+  const m = new Uint8Array(biome.length);
+  for (let i = 0; i < biome.length; i++) if (ids.includes(biome[i])) m[i] = 1;
+  return m;
+}
+
+function generateBiomes(rng, size) {
+  const cfg = CONFIG.BIOME_NOISE;
+  let noise = valueNoise(rng, size, cfg.scale, cfg.octaves, cfg.persistence);
+  noise = warpField(rng, noise, size, CONFIG.WARP.biome.amp, CONFIG.WARP.biome.scale);
+  const biome = new Uint8Array(size * size), taken = new Uint8Array(size * size);
+  const wn = CONFIG.WATER_NOISE;
+  CONFIG.BIOMES.forEach((b, i) => {
+    if (!b.overlay) return;
+    let n2 = valueNoise(rng, size, wn.scale, wn.octaves, wn.persistence);
+    n2 = warpField(rng, n2, size, CONFIG.WARP.water.amp, CONFIG.WARP.water.scale);
+    const thr = quantile(n2, b.percent / 100);
+    for (let k = 0; k < n2.length; k++) if (n2[k] <= thr && !taken[k]) { biome[k] = i; taken[k] = 1; }
+  });
+  const land = []; CONFIG.BIOMES.forEach((b, i) => { if (!b.overlay) land.push(i); });
+  const pcts = land.map(i => CONFIG.BIOMES[i].percent), tot = pcts.reduce((a, b) => a + b, 0);
+  const vals = []; for (let k = 0; k < noise.length; k++) if (!taken[k]) vals.push(noise[k]);
+  const arr = Float64Array.from(vals);
+  const thr = []; let cum = 0;
+  for (let i = 0; i < land.length - 1; i++) { cum += pcts[i] / tot; thr.push(quantile(arr, cum)); }
+  for (let k = 0; k < noise.length; k++) {
+    if (taken[k]) continue;
+    let band = 0; while (band < thr.length && thr[band] <= noise[k]) band++;
+    biome[k] = land[band];
+  }
+  return biome;
+}
+
+function placeBases(rng, biome) {
+  const cfg = CONFIG.BASES, size = Math.sqrt(biome.length) | 0;
+  const bw = BIOME_NAMES.map(n => cfg.biome_weight[n] || 0);
+  const water = waterMask(biome);
+  let anyWater = false; for (let i = 0; i < water.length; i++) if (water[i]) { anyWater = true; break; }
+  const distWater = anyWater ? distanceTransform(water, size, size) : new Float32Array(size * size).fill(1e9);
+  const dist = new Float64Array(size * size).fill(Infinity);
+  const bases = [];
+  const nTown = Math.min(cfg.town_count, cfg.max_count);
+  const kinds = rng.shuffle([...Array(nTown).fill("town"), ...Array(cfg.max_count - nTown).fill("village")]);
+  for (const kind of kinds) {
+    const [r0, r1] = kind === "town" ? cfg.radius_cells_town : cfg.radius_cells;
+    const r = rng.int(r0, r1), shape = randomShape(rng, kind, r), ext = shape.reach, e = Math.max(cfg.edge_margin, ext + 3);
+    const w = new Float64Array(size * size);
+    for (let y = e; y < size - e; y++) for (let x = e; x < size - e; x++) {
+      const i = y * size + x;
+      if (distWater[i] < ext) continue;
+      let v = bw[biome[i]];
+      if (v <= 0) continue;
+      if (bases.length) {
+        if (dist[i] < cfg.min_dist) continue;
+        let ok = true;
+        for (const ob of bases) if (Math.hypot(x - ob.x, y - ob.y) < ob.reach + ext * 0.8 + 4) { ok = false; break; }
+        if (!ok) continue;
+        v *= Math.pow(Math.min(Math.max(dist[i] / cfg.ref_dist, 0), 1), cfg.dist_power);
+      }
+      w[i] = v;
+    }
+    const idx = rng.weighted(w);
+    if (idx < 0) break;
+    shape.y = (idx / size) | 0; shape.x = idx % size;
+    bases.push(shape);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const d = Math.hypot(x - shape.x, y - shape.y), i = y * size + x; if (d < dist[i]) dist[i] = d; }
+  }
+  return bases;
+}
+
+function roadGraph(rng, bases, extra) {
+  const n = bases.length; if (n < 2) return [];
+  const d = (i, j) => Math.hypot(bases[i].x - bases[j].x, bases[i].y - bases[j].y);
+  const inTree = new Set([0]), edges = [];
+  while (inTree.size < n) {
+    let best = null;
+    for (const i of inTree) for (let j = 0; j < n; j++) if (!inTree.has(j)) { const dd = d(i, j); if (!best || dd < best[0]) best = [dd, i, j]; }
+    edges.push([best[1], best[2]]); inTree.add(best[2]);
+  }
+  const used = new Set(edges.map(e => Math.min(e[0], e[1]) + "," + Math.max(e[0], e[1])));
+  const rest = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (!used.has(i + "," + j)) rest.push([d(i, j), i, j]);
+  rest.sort((a, b) => a[0] - b[0]);
+  const pool = rest.slice(0, Math.max(extra * 2, extra));
+  if (pool.length && extra > 0) {
+    const pick = rng.shuffle(pool.map((_, k) => k)).slice(0, Math.min(extra, pool.length));
+    for (const k of pick) edges.push([pool[k][1], pool[k][2]]);
+  }
+  return edges;
+}
+
+function markPath(path, roads, cost, kind, discount) {
+  for (const i of path) if (roads[i] === ROAD_NONE) { roads[i] = kind; cost[i] *= discount; }
+}
+
+function generateRoads(rng, biome, bases) {
+  const cfg = CONFIG.ROADS, size = Math.sqrt(biome.length) | 0, N = size * size;
+  const bc = BIOME_NAMES.map(n => cfg.biome_cost[n] ?? 3.0);
+  const base = new Float64Array(N); let bmin = Infinity;
+  for (let i = 0; i < N; i++) { base[i] = bc[biome[i]]; if (base[i] < bmin) bmin = base[i]; }
+  const strength = cfg.noise_strength, disc = cfg.road_discount, hmin = bmin * (1 - strength) * disc, hw = cfg.astar_weight;
+  const pathCost = () => { const n = valueNoise(rng, size, cfg.noise_scale, 3, 0.5); for (let i = 0; i < N; i++) n[i] = base[i] * (1 + strength * (n[i] - 0.5) * 2); return n; };
+  const roads = new Uint8Array(N);
+  for (const [i, j] of roadGraph(rng, bases, cfg.extra_edges)) {
+    const a = bases[i], b = bases[j];
+    markPath(astar(pathCost(), size, [a.y, a.x], [b.y, b.x], hmin, hw), roads, base, ROAD_MAIN, disc);
+  }
+  let any = false; for (let i = 0; i < N; i++) if (roads[i]) { any = true; break; }
+  if (!any) return roads;
+  const sw = BIOME_NAMES.map(n => cfg.side_biome_weight[n] || 0), [lo, hi] = cfg.side_len, m = cfg.side_margin;
+  for (let s = 0; s < cfg.side_roads; s++) {
+    const px = [], py = [];
+    for (let i = 0; i < N; i++) if (roads[i]) { py.push((i / size) | 0); px.push(i % size); }
+    const cand = [], w = [];
+    for (let c = 0; c < 400; c++) {
+      const cy = rng.int(m, size - m - 1), cx = rng.int(m, size - m - 1);
+      let best = Infinity, bi = 0;
+      for (let k = 0; k < px.length; k++) { const dy = cy - py[k], dx = cx - px[k], dd = dy * dy + dx * dx; if (dd < best) { best = dd; bi = k; } }
+      const dmin = Math.sqrt(best);
+      cand.push([cy, cx, bi]); w.push(sw[biome[cy * size + cx]] * ((dmin >= lo && dmin <= hi) ? 1 : 0));
+    }
+    const k = rng.weighted(w); if (k < 0) continue;
+    const [cy, cx, bi] = cand[k];
+    markPath(astar(pathCost(), size, [py[bi], px[bi]], [cy, cx], hmin, hw), roads, base, ROAD_SIDE, disc);
+  }
+  return roads;
+}
+
+function lineOffsets(rng, spacing, limit) {
+  const pos = [0];
+  for (const sign of [1, -1]) { let p = 0; for (;;) { p += sign * rng.int(spacing[0], spacing[1]); if (Math.abs(p) > limit) break; pos.push(p); } }
+  return pos.sort((a, b) => a - b);
+}
+function paintSegment(roads, size, x0, y0, x1, y1) {
+  if (y0 === y1) { const a = Math.max(Math.min(x0, x1), 0), b = Math.min(Math.max(x0, x1), size - 1); if (y0 < 0 || y0 >= size) return; for (let x = a; x <= b; x++) if (roads[y0 * size + x] === ROAD_NONE) roads[y0 * size + x] = ROAD_STREET; }
+  else { const a = Math.max(Math.min(y0, y1), 0), b = Math.min(Math.max(y0, y1), size - 1); if (x0 < 0 || x0 >= size) return; for (let y = a; y <= b; y++) if (roads[y * size + x0] === ROAD_NONE) roads[y * size + x0] = ROAD_STREET; }
+}
+function edgeAlong(b, off, sign, horizontal, margin) {
+  let last = 0;
+  for (let t = 0; t <= b.reach; t++) { const dx = horizontal ? sign * t : off, dy = horizontal ? off : sign * t; if (b.inside(dx, dy, margin)) last = sign * t; }
+  return last;
+}
+function baseStreets(rng, b, roads, size) {
+  const cfg = CONFIG.STREETS, mg = cfg.margin, R = b.reach - mg;
+  let axisH = null, xs, ys, keepExtra, keepStub;
+  if (b.kind === "town") {
+    const t = cfg.town; xs = lineOffsets(rng, t.spacing, R); ys = lineOffsets(rng, t.spacing, R); keepExtra = t.keep_extra; keepStub = t.keep_stub;
+  } else {
+    const v = cfg.village; axisH = rng.random() < 0.5; const offs = [0];
+    const nb = rng.int(v.branches[0], v.branches[1]);
+    for (let q = 0; q < nb; q++) { const o = rng.int(4, Math.max(5, R - 2) - 1) * (rng.random() < 0.5 ? -1 : 1); if (offs.every(p => Math.abs(o - p) >= 6)) offs.push(o); }
+    offs.sort((a, c) => a - c);
+    if (axisH) { xs = offs; ys = [0]; } else { xs = [0]; ys = offs; }
+    keepExtra = 1.0; keepStub = v.keep_stub;
+  }
+  let nodes = new Set();
+  xs.forEach((dx, i) => ys.forEach((dy, j) => { if (b.inside(dx, dy, mg)) nodes.add(i + "," + j); }));
+  const parse = k => k.split(",").map(Number);
+  if (nodes.size) {
+    let c0 = null, bd = Infinity;
+    for (const k of nodes) { const [i, j] = parse(k), d = xs[i] ** 2 + ys[j] ** 2; if (d < bd) { bd = d; c0 = k; } }
+    const comp = new Set([c0]), stack = [c0];
+    while (stack.length) { const [i, j] = parse(stack.pop()); for (const nb of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) { const k = nb.join(","); if (nodes.has(k) && !comp.has(k)) { comp.add(k); stack.push(k); } } }
+    nodes = comp;
+  }
+  const edges = [];
+  for (const k of nodes) { const [i, j] = parse(k); if (nodes.has((i + 1) + "," + j)) edges.push([k, (i + 1) + "," + j]); if (nodes.has(i + "," + (j + 1))) edges.push([k, i + "," + (j + 1)]); }
+  const parent = new Map([...nodes].map(n => [n, n]));
+  const find = n => { while (parent.get(n) !== n) { parent.set(n, parent.get(parent.get(n))); n = parent.get(n); } return n; };
+  const keep = [];
+  for (const k of rng.perm(edges.length)) {
+    const [a, c] = edges[k], ra = find(a), rc = find(c);
+    if (ra !== rc) { parent.set(ra, rc); keep.push(edges[k]); } else if (rng.random() < keepExtra) keep.push(edges[k]);
+  }
+  for (const [a, c] of keep) { const [i1, j1] = parse(a), [i2, j2] = parse(c); paintSegment(roads, size, b.x + xs[i1], b.y + ys[j1], b.x + xs[i2], b.y + ys[j2]); }
+  const stub = (x0, y0, x1, y1, always) => { if (always || rng.random() < keepStub) paintSegment(roads, size, b.x + x0, b.y + y0, b.x + x1, b.y + y1); };
+  ys.forEach((dy, j) => {
+    const row = [...nodes].map(parse).filter(p => p[1] === j).map(p => p[0]).sort((a, c) => a - c);
+    if (row.length) { const always = axisH === true; stub(xs[row[0]], dy, edgeAlong(b, dy, -1, true, mg), dy, always); stub(xs[row[row.length - 1]], dy, edgeAlong(b, dy, 1, true, mg), dy, always); }
+  });
+  xs.forEach((dx, i) => {
+    const col = [...nodes].map(parse).filter(p => p[0] === i).map(p => p[1]).sort((a, c) => a - c);
+    if (col.length) { const always = axisH === false; stub(dx, ys[col[0]], dx, edgeAlong(b, dx, -1, false, mg), always); stub(dx, ys[col[col.length - 1]], dx, edgeAlong(b, dx, 1, false, mg), always); }
+  });
+}
+function generateStreets(rng, bases, roads, size) { const r = roads.slice(); for (const b of bases) baseStreets(rng, b, r, size); return r; }
+
+function baseDistance(bases, size) {
+  const d = new Float64Array(size * size).fill(1e9);
+  for (const b of bases) for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const dx = x - b.x, dy = y - b.y, v = Math.max(Math.hypot(dx, dy) - b.edge(dx, dy), 0), i = y * size + x;
+    if (v < d[i]) d[i] = v;
+  }
+  return d;
+}
+function pickDoor(rng, roadPts, distHere, cy, cx, bx, by) {
+  if (roadPts.length && distHere <= 15) {
+    let bi = 0, bd = Infinity;
+    for (let k = 0; k < roadPts.length; k++) { const dy = roadPts[k][0] - cy, dx = roadPts[k][1] - cx, d = dy * dy + dx * dx; if (d < bd) { bd = d; bi = k; } }
+    const dx = (roadPts[bi][1] + 0.5) * CM - bx, dy = (roadPts[bi][0] + 0.5) * CM - by;
+    return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "E" : "W") : (dy > 0 ? "S" : "N");
+  }
+  return "NESW"[rng.int(0, 3)];
+}
+
+function placeBuildings(rng, biome, bases, roads) {
+  const b = CONFIG.BUILD, size = Math.sqrt(biome.length) | 0, N = size * size, msize = size * CM, roadGap = b.road_gap_m;
+  const distBase = baseDistance(bases, size), towns = bases.filter(x => x.kind === "town");
+  const distTown = towns.length ? baseDistance(towns, size) : new Float64Array(N).fill(1e9);
+  const roadMask = new Uint8Array(N), roadPts = [];
+  for (let i = 0; i < N; i++) if (roads[i] > 0) { roadMask[i] = 1; roadPts.push([(i / size) | 0, i % size]); }
+  const distRoad = roadPts.length ? distanceTransform(roadMask, size, size) : new Float32Array(N).fill(1e9);
+  const water = waterMask(biome);
+  const occRoad = new Uint8Array(msize * msize), occBld = new Uint8Array(msize * msize);
+  for (let y = 0; y < msize; y++) for (let x = 0; x < msize; x++) { const i = ((y / CM) | 0) * size + ((x / CM) | 0); if (roadMask[i] || water[i]) occRoad[y * msize + x] = 1; }
+  const any = (arr, x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) { const r = y * msize; for (let x = x0; x < x1; x++) if (arr[r + x]) return true; } return false; };
+  const buildings = [], stats = {};
+  const kinds = Object.entries(CONFIG.BUILDINGS).sort((a, c) => a[1].count - c[1].count);
+  for (const [kind, c] of kinds) {
+    const bw = BIOME_NAMES.map(n => c.biome_weight[n] || 0), w = new Float64Array(N);
+    for (let i = 0; i < N; i++) {
+      let v = bw[biome[i]]; if (v <= 0) continue;
+      v *= curve(c.base_curve, distBase[i]) * curve(c.road_curve, distRoad[i]);
+      v *= 1 + (c.town_boost || 0) * curve(b.town_falloff, distTown[i]);
+      w[i] = v;
+    }
+    const cdf = makeCdf(w); let placed = 0; const target = c.count;
+    if (cdf[N - 1] > 0) {
+      const [[w0, w1], [h0, h1]] = c.size; let tries = 0;
+      while (placed < target && tries < target * b.attempts) {
+        tries++;
+        const idx = Math.min(searchRight(cdf, rng.random() * cdf[N - 1]), N - 1), cy = (idx / size) | 0, cx = idx % size;
+        const px = Math.floor((cx + rng.random()) * CM), py = Math.floor((cy + rng.random()) * CM);
+        const bwm = rng.int(w0, w1), bhm = rng.int(h0, h1), x0 = px - (bwm >> 1), y0 = py - (bhm >> 1);
+        const gap = distTown[idx] === 0 ? b.town_gap_m : b.gap_m, m = Math.max(gap, roadGap);
+        if (x0 - m < 0 || y0 - m < 0 || x0 + bwm + m > msize || y0 + bhm + m > msize) continue;
+        if (any(occBld, x0 - gap, y0 - gap, x0 + bwm + gap, y0 + bhm + gap)) continue;
+        if (any(occRoad, x0 - roadGap, y0 - roadGap, x0 + bwm + roadGap, y0 + bhm + roadGap)) continue;
+        for (let y = y0; y < y0 + bhm; y++) occBld.fill(1, y * msize + x0, y * msize + x0 + bwm);
+        buildings.push({ kind, x: x0, y: y0, w: bwm, h: bhm, door: pickDoor(rng, roadPts, distRoad[idx], cy, cx, x0 + bwm / 2, y0 + bhm / 2) });
+        placed++;
+      }
+    }
+    stats[kind] = [placed, target];
+  }
+  return { buildings, stats };
+}
+
+function doorCell(b, blocked, size) {
+  const [px, py] = { N: [b.x + (b.w >> 1), b.y - 1], S: [b.x + (b.w >> 1), b.y + b.h + 1], W: [b.x - 1, b.y + (b.h >> 1)], E: [b.x + b.w + 1, b.y + (b.h >> 1)] }[b.door];
+  const cy = Math.min(Math.max(Math.floor(py / CM), 0), size - 1), cx = Math.min(Math.max(Math.floor(px / CM), 0), size - 1);
+  let best = null;
+  for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+    const y = cy + dy, x = cx + dx;
+    if (y >= 0 && y < size && x >= 0 && x < size && !blocked[y * size + x]) { const d = dy * dy + dx * dx; if (!best || d < best[0]) best = [d, y, x]; }
+  }
+  return best ? [best[1], best[2]] : null;
+}
+
+function generateDirtRoads(rng, biome, bases, roads0, buildings) {
+  const rc = CONFIG.ROADS, dc = CONFIG.DIRT, size = Math.sqrt(biome.length) | 0, N = size * size, roads = roads0.slice();
+  const bc = BIOME_NAMES.map(n => rc.biome_cost[n] ?? 3.0), strength = rc.noise_strength, disc = rc.road_discount;
+  const base = new Float64Array(N), blocked = new Uint8Array(N), water = waterMask(biome);
+  for (let i = 0; i < N; i++) base[i] = roads[i] > 0 ? bc[biome[i]] * disc : bc[biome[i]];
+  for (const b of buildings) for (let y = Math.floor(b.y / CM); y <= Math.floor((b.y + b.h - 1) / CM); y++) for (let x = Math.floor(b.x / CM); x <= Math.floor((b.x + b.w - 1) / CM); x++) blocked[y * size + x] = 1;
+  let bmin = Infinity;
+  for (let i = 0; i < N; i++) { if (water[i]) blocked[i] = 1; if (!blocked[i] && base[i] < bmin) bmin = base[i]; }
+  const hmin = bmin * (1 - strength) * disc;
+  for (let i = 0; i < N; i++) if (blocked[i]) base[i] = dc.blocked_cost;
+  const hw = rc.astar_weight, distBase = baseDistance(bases, size), roadMask = new Uint8Array(N);
+  for (let i = 0; i < N; i++) if (roads[i] > 0) roadMask[i] = 1;
+  const distRoad = distanceTransform(roadMask, size, size), cands = [];
+  for (const b of buildings) {
+    const cy = Math.floor((b.y + (b.h >> 1)) / CM), cx = Math.floor((b.x + (b.w >> 1)) / CM), i = cy * size + cx;
+    if (distBase[i] > 0 && distRoad[i] >= dc.min_road_dist) cands.push([distRoad[i], b]);
+  }
+  cands.sort((a, c) => a[0] - c[0]);
+  let py = [], px = [];
+  for (let i = 0; i < N; i++) if (roads[i] > 0) { py.push((i / size) | 0); px.push(i % size); }
+  for (const [, b] of cands) {
+    const start = doorCell(b, blocked, size);
+    if (!start || !px.length) continue;
+    let bd = Infinity, k = 0;
+    for (let q = 0; q < px.length; q++) { const d = Math.hypot(py[q] - start[0], px[q] - start[1]); if (d < bd) { bd = d; k = q; } }
+    if (bd <= 2) continue;
+    const noise = valueNoise(rng, size, rc.noise_scale, 3, 0.5);
+    for (let i = 0; i < N; i++) noise[i] = base[i] * (1 + strength * (noise[i] - 0.5) * 2);
+    const path = astar(noise, size, start, [py[k], px[k]], hmin, hw);
+    for (const i of path) if (roads[i] === ROAD_NONE) { roads[i] = ROAD_DIRT; base[i] *= disc; py.push((i / size) | 0); px.push(i % size); }
+  }
+  return roads;
+}
+
+function smoothClump(n, lo, hi, floor) { const t = Math.min(Math.max((n - lo) / (hi - lo), 0), 1); return floor + (1 - floor) * (t * t * (3 - 2 * t)); }
+
+function placeNature(rng, biome, bases, roads, buildings) {
+  const nc = CONFIG.NATURE, size = Math.sqrt(biome.length) | 0, N = size * size, tc = nc.tree_cell_m, k = CM / tc, F = size * k;
+  const water = waterMask(biome);
+  // зони без дерев: біля доріг і будівель
+  const roadF = new Uint8Array(F * F);
+  for (let y = 0; y < F; y++) for (let x = 0; x < F; x++) if (roads[((y / k) | 0) * size + ((x / k) | 0)] > 0) roadF[y * F + x] = 1;
+  const dr = distanceTransform(roadF, F, F), clear = new Uint8Array(F * F);
+  for (let i = 0; i < clear.length; i++) if (dr[i] * tc <= nc.road_clear_m) clear[i] = 1;
+  const m = nc.building_clear_m;
+  for (const b of buildings) {
+    const y0 = Math.max(Math.floor((b.y - m) / tc), 0), y1 = Math.min(Math.floor((b.y + b.h + m) / tc) + 1, F), x0 = Math.max(Math.floor((b.x - m) / tc), 0), x1 = Math.min(Math.floor((b.x + b.w + m) / tc) + 1, F);
+    for (let y = y0; y < y1; y++) clear.fill(1, y * F + x0, y * F + x1);
+  }
+  // густина дерев
+  const zone = new Float32Array(N).fill(1);
+  for (const b of bases) for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (b.inside(x - b.x, y - b.y)) zone[y * size + x] = nc.base_factor[b.kind];
+  const tb = BIOME_NAMES.map(n => nc.tree_biome[n] || 0);
+  let dens = new Float32Array(F * F);
+  for (let y = 0; y < F; y++) for (let x = 0; x < F; x++) { const i = ((y / k) | 0) * size + ((x / k) | 0); dens[y * F + x] = tb[biome[i]] * zone[i]; }
+  dens = boxBlur(dens, F, F, Math.floor(nc.blur_m / tc));
+  const clump = valueNoise(rng, F, nc.clump_scale, 4, 0.55);
+  for (let y = 0; y < F; y++) for (let x = 0; x < F; x++) {
+    const i = y * F + x;
+    if (water[((y / k) | 0) * size + ((x / k) | 0)] || clear[i]) { dens[i] = 0; continue; }
+    dens[i] *= smoothClump(clump[i], nc.clump_range[0], nc.clump_range[1], nc.clump_floor);
+  }
+  const msz = size * CM - 0.5, [r0, r1] = nc.tree_radius, tl = [];
+  for (let y = 0; y < F; y++) for (let x = 0; x < F; x++) {
+    if (rng.random() < nc.tree_max_p * dens[y * F + x]) {
+      const tx = Math.min(Math.round((x + rng.random()) * tc * 2) / 2, msz), ty = Math.min(Math.round((y + rng.random()) * tc * 2) / 2, msz);
+      if (water[Math.floor(ty / CM) * size + Math.floor(tx / CM)]) { rng.random(); continue; }
+      tl.push(tx, ty, r0 + (r1 - r0) * rng.random());
+    }
+  }
+  const trees = Float32Array.from(tl);
+  // каміння
+  const distBase = baseDistance(bases, size), rb = BIOME_NAMES.map(n => nc.rock_biome[n] || 0);
+  const rn = valueNoise(rng, size, nc.rock_clump_scale, 3, 0.55), rl = [], [q0, q1] = nc.rock_radius;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = y * size + x, w = rb[biome[i]] * curve(nc.rock_base_curve, distBase[i]) * smoothClump(rn[i], nc.rock_clump_range[0], nc.rock_clump_range[1], nc.rock_clump_floor);
+    const cnt = rng.poisson(nc.rock_rate * w);
+    for (let c = 0; c < cnt; c++) {
+      const rx = Math.min(Math.round((x + rng.random()) * CM * 2) / 2, msz), ry = Math.min(Math.round((y + rng.random()) * CM * 2) / 2, msz), rr = q0 + (q1 - q0) * rng.random() ** 3;
+      const ci = Math.min(Math.max(Math.floor(ry / tc), 0), F - 1) * F + Math.min(Math.max(Math.floor(rx / tc), 0), F - 1);
+      if (!clear[ci]) rl.push(rx, ry, rr);
+    }
+  }
+  return { trees, rocks: Float32Array.from(rl) };
+}
+
+function generateWorld(seed, progress) {
+  const step = (f, t) => progress && progress(f, t);
+  const R = {}; LAYERS.forEach(n => R[n] = new RNG(seed, n));
+  const size = CONFIG.MAP_CELLS;
+  step(0.02, "Біоми й озера...");
+  const biome = generateBiomes(R.biomes, size);
+  step(0.12, "Бази...");
+  const bases = placeBases(R.bases, biome);
+  step(0.18, "Дороги між базами...");
+  let roads = generateRoads(R.roads, biome, bases);
+  step(0.45, "Вулиці...");
+  roads = generateStreets(R.streets, bases, roads, size);
+  step(0.50, "Будівлі...");
+  const { buildings, stats } = placeBuildings(R.buildings, biome, bases, roads);
+  step(0.70, "Ґрунтові дороги...");
+  roads = generateDirtRoads(R.dirt, biome, bases, roads, buildings);
+  step(0.88, "Дерева й каміння...");
+  const { trees, rocks } = placeNature(R.nature, biome, bases, roads, buildings);
+  step(1.0, "Готово");
+  return { seed, size, biome, bases, roads, buildings, stats, trees, rocks };
+}
+
+// ---------- Інтер'єри й лут надворі (порт interiors.py і outdoor.py) ----------
+const ICELL = 0.5, FREE = 0, WALL = 1, FURN = 2;
+// назва: [ширина, висота в клітинках, колір, тип лута]
+const CATALOG = {
+  bed: [3, 4, [205, 170, 175], null], wardrobe: [3, 1, [130, 95, 60], "wardrobe"], dresser: [2, 1, [150, 110, 70], "dresser"],
+  couch: [5, 2, [120, 130, 160], null], table: [4, 3, [165, 125, 80], null], tv: [2, 1, [60, 60, 70], null],
+  fridge: [2, 2, [225, 230, 235], "fridge"], cupboard: [3, 1, [150, 115, 75], "cupboard"], counter: [5, 2, [190, 190, 195], "counter"],
+  tub: [4, 2, [210, 225, 235], null], toilet: [1, 1, [235, 235, 235], null], shelf: [6, 1, [110, 120, 140], "shelf"],
+  crate: [2, 2, [150, 120, 70], "crate"], bag: [2, 1, [105, 85, 60], "bag"],
+};
+const FLOOR_COLORS = { living: [190, 165, 130], kitchen: [200, 205, 210], bedroom: [215, 190, 195], bath: [190, 220, 230], storage: [160, 155, 150], shop: [205, 200, 190], pharmacy: [215, 225, 225], warehouse: [150, 150, 145], office: [185, 170, 140], camp: [170, 150, 110] };
+
+function rectsFromMask(mask, W, H) {   // мінімум прямокутників, що покривають клітинки маски (x0,y0,x1,y1)
+  const out = [], open = new Map();
+  for (let y = 0; y <= H; y++) {
+    const runs = new Set();
+    if (y < H) {
+      let x = 0;
+      while (x < W) { if (mask[y * W + x]) { let e = x; while (e < W && mask[y * W + e]) e++; runs.add(x + "," + e); x = e; } else x++; }
+    }
+    for (const key of [...open.keys()]) if (!runs.has(key)) { const [a, b] = key.split(",").map(Number); out.push([a, open.get(key), b, y]); open.delete(key); }
+    for (const key of runs) if (!open.has(key)) open.set(key, y);
+  }
+  return out;
+}
+
+function forbidden(doorways, x0, y0, x1, y1, axis) {
+  const bad = new Set();
+  for (const [orient, fixed, lo, hi] of doorways) {
+    if (axis === "v" && orient === "h" && (fixed === y0 - 1 || fixed === y1)) for (let c = lo - 1; c <= hi + 1; c++) bad.add(c);
+    if (axis === "h" && orient === "v" && (fixed === x0 - 1 || fixed === x1)) for (let c = lo - 1; c <= hi + 1; c++) bad.add(c);
+  }
+  return bad;
+}
+
+function splitRooms(rng, grid, W, H, kind, doorways) {
+  const cfg = CONFIG.INTERIOR, plan = cfg.plan[kind], mr = cfg.min_room_cells, dc = cfg.door_cells, leaves = [];
+  function rec(x0, y0, x1, y1, depth) {
+    const w = x1 - x0, h = y1 - y0, canV = w >= 2 * mr + 1, canH = h >= 2 * mr + 1;
+    if (depth >= plan.splits || !(canV || canH) || w * h / 4 < plan.min_area || rng.random() > plan.p) { leaves.push([x0, y0, x1, y1]); return; }
+    let axes = [];
+    if (canV) axes.push("v"); if (canH) axes.push("h");
+    if (axes.length === 2) axes = ((w >= h) === (rng.random() < 0.75)) ? ["v", "h"] : ["h", "v"];
+    for (const axis of axes) {
+      let lo, hi, cand = [];
+      if (axis === "v") { lo = x0 + mr; hi = x1 - mr - 1; } else { lo = y0 + mr; hi = y1 - mr - 1; }
+      const bad = forbidden(doorways, x0, y0, x1, y1, axis);
+      for (let c = lo; c <= hi; c++) if (!bad.has(c)) cand.push(c);
+      if (!cand.length) continue;
+      const mid = (lo + hi) / 2;
+      cand.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
+      const c = cand[rng.int(0, Math.max(1, Math.min(cand.length, 5)) - 1)];
+      if (axis === "v") {
+        const g0 = rng.int(y0 + 1, y1 - dc - 1);
+        for (let y = y0; y < y1; y++) grid[y * W + c] = WALL;
+        for (let y = g0; y < g0 + dc; y++) grid[y * W + c] = FREE;
+        doorways.push(["v", c, g0, g0 + dc - 1]);
+        rec(x0, y0, c, y1, depth + 1); rec(c + 1, y0, x1, y1, depth + 1);
+      } else {
+        const g0 = rng.int(x0 + 1, x1 - dc - 1);
+        for (let x = x0; x < x1; x++) grid[c * W + x] = WALL;
+        for (let x = g0; x < g0 + dc; x++) grid[c * W + x] = FREE;
+        doorways.push(["h", c, g0, g0 + dc - 1]);
+        rec(x0, y0, x1, c, depth + 1); rec(x0, c + 1, x1, y1, depth + 1);
+      }
+      return;
+    }
+    leaves.push([x0, y0, x1, y1]);
+  }
+  rec(1, 1, W - 1, H - 1, 0);
+  return leaves;
+}
+
+function roomTypes(kind, rooms, doorRoom) {
+  const area = rooms.map(r => (r[2] - r[0]) * (r[3] - r[1]));
+  let types = new Array(rooms.length).fill(null);
+  if (kind === "house" || kind === "farm") {
+    types[doorRoom] = "living";
+    const order = ["bedroom", "kitchen", "bedroom", "bath", "storage", "storage"];
+    const rest = rooms.map((_, i) => i).filter(i => i !== doorRoom).sort((a, b) => area[b] - area[a]);
+    rest.forEach((i, k) => { types[i] = order[Math.min(k, order.length - 1)]; });
+  } else {
+    const main = { shop: "shop", pharmacy: "pharmacy", warehouse: "warehouse", gas: "shop", camping: "camp" }[kind];
+    const side = kind === "warehouse" ? "office" : "storage";
+    types = rooms.map((_, i) => i === doorRoom ? main : side);
+  }
+  return types;
+}
+
+function rollLoot(rng, table) {
+  let loot = {};
+  for (let t = 0; t < 3; t++) {
+    loot = {};
+    for (const [res, lo, hi, p] of table) if (rng.random() < p) { const n = rng.int(lo, hi); if (n) loot[res] = (loot[res] || 0) + n; }
+    if (Object.keys(loot).length) break;
+  }
+  return loot;
+}
+
+function buildInterior(rng, b) {
+  const dc = CONFIG.INTERIOR.door_cells, W = b.w * 2, H = b.h * 2, grid = new Uint8Array(W * H);
+  for (let x = 0; x < W; x++) { grid[x] = WALL; grid[(H - 1) * W + x] = WALL; }
+  for (let y = 0; y < H; y++) { grid[y * W] = WALL; grid[y * W + W - 1] = WALL; }
+  const cx = W >> 1, cy = H >> 1; let doorways, inside;
+  if (b.door === "N") { for (let x = cx - 1; x < cx - 1 + dc; x++) grid[x] = FREE; doorways = [["h", 0, cx - 1, cx - 2 + dc]]; inside = [1, cx]; }
+  else if (b.door === "S") { for (let x = cx - 1; x < cx - 1 + dc; x++) grid[(H - 1) * W + x] = FREE; doorways = [["h", H - 1, cx - 1, cx - 2 + dc]]; inside = [H - 2, cx]; }
+  else if (b.door === "W") { for (let y = cy - 1; y < cy - 1 + dc; y++) grid[y * W] = FREE; doorways = [["v", 0, cy - 1, cy - 2 + dc]]; inside = [cy, 1]; }
+  else { for (let y = cy - 1; y < cy - 1 + dc; y++) grid[y * W + W - 1] = FREE; doorways = [["v", W - 1, cy - 1, cy - 2 + dc]]; inside = [cy, W - 2]; }
+  const rooms = splitRooms(rng, grid, W, H, b.kind, doorways);
+  const doorRoom = rooms.findIndex(r => r[0] <= inside[1] && inside[1] < r[2] && r[1] <= inside[0] && inside[0] < r[3]);
+  const types = roomTypes(b.kind, rooms, doorRoom);
+
+  const reserved = new Uint8Array(W * H);
+  const mark = (y0, y1, x0, x1) => { for (let y = Math.max(y0, 0); y < Math.min(y1, H); y++) for (let x = Math.max(x0, 0); x < Math.min(x1, W); x++) reserved[y * W + x] = 1; };
+  for (const [orient, fixed, lo, hi] of doorways) { if (orient === "h") mark(fixed - 3, fixed + 4, lo - 3, hi + 4); else mark(lo - 3, hi + 4, fixed - 3, fixed + 4); }
+  const placed = [];
+  const areaFree = (x, y, w, h) => { for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) { if (grid[yy * W + xx] !== FREE || reserved[yy * W + xx]) return false; } return true; };
+  const fill = (x, y, w, h, v) => { for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) grid[yy * W + xx] = v; };
+  function tryPut(room, name) {
+    const [rw, rh] = CATALOG[name], [x0, y0, x1, y1] = room;
+    for (let t = 0; t < 14; t++) {
+      const sd = rng.int(0, 3), w = sd < 2 ? rw : rh, h = sd < 2 ? rh : rw;
+      if (x1 - x0 < w || y1 - y0 < h) continue;
+      let x, y;
+      if (sd === 0) { x = rng.int(x0, x1 - w); y = y0; } else if (sd === 1) { x = rng.int(x0, x1 - w); y = y1 - h; }
+      else if (sd === 2) { x = x0; y = rng.int(y0, y1 - h); } else { x = x1 - w; y = rng.int(y0, y1 - h); }
+      if (areaFree(x, y, w, h)) { fill(x, y, w, h, FURN); placed.push([name, x, y, w, h]); return true; }
+    }
+    return false;
+  }
+  function lattice(room, name, px, py, margin = 4) {
+    const [rw, rh] = CATALOG[name], [x0, y0, x1, y1] = room;
+    for (let y = y0 + margin; y < y1 - margin - rh + 1; y += py) for (let x = x0 + margin; x < x1 - margin - rw + 1; x += px)
+      if (areaFree(x, y, rw, rh)) { fill(x, y, rw, rh, FURN); placed.push([name, x, y, rw, rh]); }
+  }
+  const put = (room, name, lo, hi) => { const n = rng.int(lo, hi === undefined ? lo : hi); for (let i = 0; i < n; i++) tryPut(room, name); };
+  rooms.forEach((room, ri) => {
+    const typ = types[ri];
+    if (typ === "living") { put(room, "couch", 1); put(room, "table", 1); put(room, "tv", 1); put(room, "cupboard", 0, 1); }
+    else if (typ === "kitchen") { put(room, "fridge", 1); put(room, "counter", 1); put(room, "cupboard", 1, 2); put(room, "table", 0, 1); }
+    else if (typ === "bedroom") { put(room, "bed", 1, 2); put(room, "wardrobe", 1); put(room, "dresser", 0, 1); }
+    else if (typ === "bath") { put(room, "tub", 1); put(room, "toilet", 1); }
+    else if (typ === "storage") { put(room, "crate", 2, 5); put(room, "shelf", 0, 2); }
+    else if (typ === "shop" || typ === "pharmacy") { put(room, "shelf", 3, 6); put(room, "counter", 1); if (room[2] - room[0] >= 14 && room[3] - room[1] >= 12) lattice(room, "shelf", 9, 6); }
+    else if (typ === "warehouse") { put(room, "shelf", 3, 5); lattice(room, "crate", 6, 6); }
+    else if (typ === "office") { put(room, "table", 1); put(room, "cupboard", 1); put(room, "crate", 0, 1); }
+    else if (typ === "camp") { put(room, "bed", 2); put(room, "crate", 1, 2); put(room, "bag", 1, 2); }
+  });
+
+  function reachable() {
+    const seen = new Uint8Array(W * H), q = [inside[0] * W + inside[1]]; seen[q[0]] = 1;
+    for (let h = 0; h < q.length; h++) {
+      const i = q[h], y = (i / W) | 0, x = i - y * W;
+      for (const [dy, dx] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const yy = y + dy, xx = x + dx;
+        if (yy >= 0 && yy < H && xx >= 0 && xx < W && !seen[yy * W + xx] && grid[yy * W + xx] === FREE) { seen[yy * W + xx] = 1; q.push(yy * W + xx); }
+      }
+    }
+    return seen;
+  }
+  function ok(seen) {
+    for (const [orient, fixed, lo, hi] of doorways) for (let c = lo; c <= hi; c++) { const i = orient === "h" ? fixed * W + c : c * W + fixed; if (grid[i] === FREE && !seen[i]) return false; }
+    for (const [name, x, y, w, h] of placed) if (CATALOG[name][3]) {
+      let any = false;
+      for (let yy = Math.max(y - 1, 0); yy < Math.min(y + h + 1, H) && !any; yy++) for (let xx = Math.max(x - 1, 0); xx < Math.min(x + w + 1, W); xx++) if (seen[yy * W + xx]) { any = true; break; }
+      if (!any) return false;
+    }
+    return true;
+  }
+  const lc = CONFIG.LOOT_COUNT, area = b.w * b.h;
+  const mean = lc.kind_mean[b.kind] || lc.tiers.find(t => area < t[0])[1];
+  const nLoot = rng.random() < lc.empty_p ? 0 : 1 + rng.poisson(Math.max(mean / (1 - lc.empty_p) - 1, 0));
+  const extra = (b.kind === "house" || b.kind === "farm") ? ["cupboard", "crate", "dresser", "bag"] : b.kind === "camping" ? ["bag", "crate"] : ["crate", "shelf", "cupboard", "bag"];
+  for (let t = 0; t < 40; t++) {
+    if (placed.filter(p => CATALOG[p[0]][3]).length >= nLoot) break;
+    tryPut(rooms[rng.int(0, rooms.length - 1)], extra[rng.int(0, extra.length - 1)]);
+  }
+  while (placed.length && !ok(reachable())) { const [, x, y, w, h] = placed.pop(); fill(x, y, w, h, FREE); }
+
+  const wallMask = new Uint8Array(W * H); for (let i = 0; i < wallMask.length; i++) wallMask[i] = grid[i] === WALL ? 1 : 0;
+  const it = { walls: [], rooms: [], furn: [] };
+  for (const [x0, y0, x1, y1] of rectsFromMask(wallMask, W, H)) it.walls.push([b.x + x0 * ICELL, b.y + y0 * ICELL, b.x + x1 * ICELL, b.y + y1 * ICELL]);
+  rooms.forEach(([x0, y0, x1, y1], i) => it.rooms.push([b.x + x0 * ICELL, b.y + y0 * ICELL, b.x + x1 * ICELL, b.y + y1 * ICELL, types[i]]));
+  const cont = []; placed.forEach((p, i) => { if (CATALOG[p[0]][3]) cont.push(i); });
+  const chosen = new Set(rng.shuffle(cont).slice(0, nLoot));
+  placed.forEach(([name, x, y, w, h], idx) => {
+    const key = CATALOG[name][3]; let loot = null;
+    if (key && chosen.has(idx)) loot = rollLoot(rng, CONFIG.LOOT[key + "_" + b.kind] || CONFIG.LOOT[key]);
+    it.furn.push({ kind: name, x0: b.x + x * ICELL, y0: b.y + y * ICELL, x1: b.x + (x + w) * ICELL, y1: b.y + (y + h) * ICELL, loot, searched: false, color: null, solid: true });
+  });
+  return it;
+}
+function buildAllInteriors(world) { return world.buildings.map((b, i) => buildInterior(new RNG(world.seed, "int" + i), b)); }
+
+// ---------- Лут просто неба ----------
+const CAR_COLORS = [[150, 40, 40], [60, 80, 120], [150, 150, 150], [200, 190, 120], [70, 100, 70], [40, 40, 45], [170, 110, 50]];
+const BAG_COLORS = [[105, 85, 60], [70, 90, 70], [110, 60, 50], [60, 70, 100], [130, 110, 60]];
+const OSIZES = { car: [4.4, 2.0], van: [5.2, 2.2], bag: [0.9, 0.6], dumpster: [2.0, 1.2], crate_out: [1.2, 1.2] };
+
+function buildOutdoor(world) {
+  const cfg = CONFIG.OUTDOOR, rng = new RNG(world.seed, "outdoor"), size = world.size * CM, water = waterMask(world.biome), roads = world.roads, cells = world.size;
+  const items = [], B = world.buildings.map(b => [b.x, b.y, b.x + b.w, b.y + b.h]);
+  const doors = world.buildings.map(b => { const mx = b.x + b.w / 2, my = b.y + b.h / 2; return { N: [mx, b.y], S: [mx, b.y + b.h], W: [b.x, my], E: [b.x + b.w, my] }[b.door]; });
+  // дерева й каміння, відсортовані за x, для перевірки перетинів
+  const sortT = (arr) => { const n = arr.length / 3, idx = Array.from({ length: n }, (_, i) => i).sort((a, b) => arr[a * 3] - arr[b * 3]); const o = new Float32Array(arr.length); idx.forEach((s, d) => { o[d * 3] = arr[s * 3]; o[d * 3 + 1] = arr[s * 3 + 1]; o[d * 3 + 2] = arr[s * 3 + 2]; }); return o; };
+  const T = sortT(world.trees), R = sortT(world.rocks), placed = [];
+  const lower = (a, v) => { let lo = 0, hi = a.length / 3; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m * 3] < v) lo = m + 1; else hi = m; } return lo; };
+  function free(x0, y0, x1, y1) {
+    if (x0 < 1 || y0 < 1 || x1 > size - 1 || y1 > size - 1) return false;
+    for (const [px, py] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1], [(x0 + x1) / 2, (y0 + y1) / 2]]) if (water[Math.floor(py / CM) * cells + Math.floor(px / CM)]) return false;
+    for (const b of B) if (b[0] - 1.2 < x1 && x0 < b[2] + 1.2 && b[1] - 1.2 < y1 && y0 < b[3] + 1.2) return false;
+    const d = cfg.door_clear_m;
+    for (const [dx, dy] of doors) if (dx > x0 - d && dx < x1 + d && dy > y0 - d && dy < y1 + d) return false;
+    for (const p of placed) if (p[0] - 0.5 < x1 && x0 < p[2] + 0.5 && p[1] - 0.5 < y1 && y0 < p[3] + 0.5) return false;
+    for (const [arr, pad, rock] of [[T, 0.6, false], [R, 0, true]]) {
+      for (let i = lower(arr, x0 - 4); i < arr.length / 3 && arr[i * 3] <= x1 + 4; i++) {
+        const r = rock ? arr[i * 3 + 2] * 0.9 : pad, dx = Math.min(Math.max(arr[i * 3], x0), x1) - arr[i * 3], dy = Math.min(Math.max(arr[i * 3 + 1], y0), y1) - arr[i * 3 + 1];
+        if (dx * dx + dy * dy < r * r) return false;
+      }
+    }
+    return true;
+  }
+  function add(kind, cx, cy, horizontal, table) {
+    let [w, h] = OSIZES[kind]; if (!horizontal) [w, h] = [h, w];
+    const x0 = cx - w / 2, y0 = cy - h / 2, x1 = cx + w / 2, y1 = cy + h / 2;
+    if (!free(x0, y0, x1, y1)) return false;
+    const col = (kind === "car" || kind === "van") ? rng.pick(CAR_COLORS) : kind === "bag" ? rng.pick(BAG_COLORS) : null;
+    items.push({ kind, x0, y0, x1, y1, loot: rollLoot(rng, CONFIG.LOOT[table]), searched: false, color: col, solid: kind !== "bag" });
+    placed.push([x0, y0, x1, y1]);
+    return true;
+  }
+  const carAt = (cx, cy, hz) => add(rng.random() < 0.2 ? "van" : "car", cx, cy, hz, "car");
+  const rp = [], rw = [];
+  for (let i = 0; i < roads.length; i++) if (roads[i]) { rp.push(i); rw.push(cfg.car_road_weight[roads[i]] || 0); }
+  if (rp.length) {
+    const cdf = makeCdf(rw); let nCars = 0;
+    for (let t = 0; t < cfg.cars * 3 && nCars < cfg.cars; t++) {
+      const i = rp[Math.min(searchRight(cdf, rng.random() * cdf[cdf.length - 1]), rp.length - 1)], y = (i / cells) | 0, x = i % cells;
+      const g = (yy, xx) => roads[Math.min(Math.max(yy, 0), cells - 1) * cells + Math.min(Math.max(xx, 0), cells - 1)] > 0 ? 1 : 0;
+      const horiz = g(y, x - 1) + g(y, x + 1) >= g(y - 1, x) + g(y + 1, x);
+      if (carAt((x + rng.random()) * CM, (y + rng.random()) * CM, horiz)) nCars++;
+    }
+  }
+  function* ring(b, lo, hi) {
+    for (let t = 0; t < 12; t++) {
+      const ang = rng.random() * 2 * Math.PI, cx = b.x + b.w / 2, cy = b.y + b.h / 2, dx = Math.cos(ang), dy = Math.sin(ang);
+      const tt = Math.min((b.w / 2) / Math.max(Math.abs(dx), 1e-6), (b.h / 2) / Math.max(Math.abs(dy), 1e-6)) + rng.uniform(lo, hi);
+      yield [cx + dx * tt, cy + dy * tt];
+    }
+  }
+  function around(b, n, kind, table, lo, hi) { let done = 0; for (const [px, py] of ring(b, lo, hi)) { if (done >= n) break; if (add(kind, px, py, rng.random() < 0.5, table)) done++; } }
+  for (const b of world.buildings) {
+    if (b.kind === "gas") around(b, rng.int(cfg.cars_per_gas[0], cfg.cars_per_gas[1]), "car", "car", 3, 9);
+    if (b.kind === "gas" || b.kind === "warehouse" || b.kind === "farm") around(b, rng.int(cfg.crates_per_site[0], cfg.crates_per_site[1]), "crate_out", "crate_out", 1.5, 4);
+    if (b.kind === "camping") around(b, rng.int(cfg.bags_per_camp[0], cfg.bags_per_camp[1]), "bag", "bag", 1, 3.5);
+  }
+  const homes = world.buildings.filter(b => b.kind === "house" || b.kind === "shop" || b.kind === "pharmacy");
+  let nd = 0;
+  for (const k of rng.perm(homes.length)) {
+    if (nd >= cfg.dumpsters) break;
+    for (const [px, py] of ring(homes[k], 1.2, 3.5)) if (add("dumpster", px, py, rng.random() < 0.5, "dumpster")) { nd++; break; }
+  }
+  const ok = []; for (const i of rp) if (roads[i] !== 3) ok.push(i);
+  const bagCap = cfg.bags_random + Math.floor(3 * world.buildings.length / 10);
+  for (let t = 0; t < cfg.bags_random * 4 && ok.length; t++) {
+    if (items.filter(f => f.kind === "bag").length >= bagCap) break;
+    const i = rng.pick(ok), y = (i / cells) | 0, x = i % cells;
+    add("bag", (x + rng.random()) * CM + rng.uniform(-8, 8), (y + rng.random()) * CM + rng.uniform(-8, 8), rng.random() < 0.5, "bag");
+  }
+  items.sort((a, b) => a.x0 - b.x0);
+  return items;
+}
+
+// ---------- Картинка мапи (порт render.py) ----------
+function renderMap(world, scale = 2) {
+  const n = world.size * scale, img = new Uint8ClampedArray(n * n * 4), ppm = scale / CM;
+  const pal = CONFIG.BIOMES.map(b => b.color), RC = { 1: [205, 205, 200], 2: [166, 132, 86], 3: [232, 232, 226], 4: [128, 94, 56] };
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const c = pal[world.biome[((y / scale) | 0) * world.size + ((x / scale) | 0)]], o = (y * n + x) * 4; img[o] = c[0]; img[o + 1] = c[1]; img[o + 2] = c[2]; img[o + 3] = 255; }
+  const set = (x, y, c) => { if (x < 0 || y < 0 || x >= n || y >= n) return; const o = (y * n + x) * 4; img[o] = c[0]; img[o + 1] = c[1]; img[o + 2] = c[2]; };
+  const mul = (x, y, k) => { const o = (y * n + x) * 4; img[o] *= k; img[o + 1] *= k; img[o + 2] *= k; };
+  const T = world.trees, [r0, r1] = CONFIG.NATURE.tree_radius;
+  for (let i = 0; i < T.length; i += 3) { const x = Math.min(Math.floor(T[i] * ppm), n - 1), y = Math.min(Math.floor(T[i + 1] * ppm), n - 1); mul(x, y, 0.5 + 0.22 * (T[i + 2] - r0) / (r1 - r0)); }
+  const Rk = world.rocks; for (let i = 0; i < Rk.length; i += 3) set(Math.min(Math.floor(Rk[i] * ppm), n - 1), Math.min(Math.floor(Rk[i + 1] * ppm), n - 1), [128, 128, 134]);
+  for (const b of world.bases) {
+    const col = b.kind === "town" ? [150, 60, 200] : [210, 60, 50], cx = (b.x + 0.5) * scale, cy = (b.y + 0.5) * scale, ext = b.reach * scale + 2;
+    for (let y = Math.max(0, Math.floor(cy - ext)); y < Math.min(n, cy + ext); y++) for (let x = Math.max(0, Math.floor(cx - ext)); x < Math.min(n, cx + ext); x++) {
+      const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy), r = b.edge(dx, dy) * scale;
+      if (d <= r) { const o = (y * n + x) * 4; if (d > r - 1.5) { set(x, y, col); } else { for (let c = 0; c < 3; c++) img[o + c] = img[o + c] * 0.75 + col[c] * 0.25; } }
+    }
+  }
+  const rd = world.roads, S = world.size;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = rd[((y / scale) | 0) * S + ((x / scale) | 0)]; if (v === 2 || v === 4 || v === 3) set(x, y, RC[v]); }
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { // головні дороги потовщені на 1 піксель
+    if (rd[((y / scale) | 0) * S + ((x / scale) | 0)] === 1) { for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) set(x + dx, y + dy, RC[1]); }
+  }
+  for (const b of world.buildings) {
+    const x0 = Math.floor(b.x * ppm), y0 = Math.floor(b.y * ppm), x1 = Math.max(x0 + 2, Math.round((b.x + b.w) * ppm)), y1 = Math.max(y0 + 2, Math.round((b.y + b.h) * ppm)), c = CONFIG.BUILDINGS[b.kind].color;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) set(x, y, c);
+  }
+  for (const b of world.bases) { const cx = (b.x + 0.5) * scale, cy = (b.y + 0.5) * scale; for (let y = Math.floor(cy - 6); y <= cy + 6; y++) for (let x = Math.floor(cx - 6); x <= cx + 6; x++) if (Math.hypot(x - cx, y - cy) <= 2.5 * scale) set(x, y, [255, 255, 255]); }
+  return img;
+}
+
+// ---------- Процедурні спрайти персонажів (порт sprites.py) ----------
+const SW = 16, SH = 24, FRAMES = 9, IDLE0 = 0, WALK0 = 2, ATK0 = 6, VIEWS = 8;
+const STRIDE_M = 1.5, ATTACK_S = 0.3, SPRITE_W_M = 1.17, SPRITE_H_M = 1.75;
+const VIEW_PHI = [[90, false], [45, false], [0, false], [45, true], [90, true], [135, true], [180, false], [135, false]];
+const SKINS = [[255, 224, 196], [240, 200, 165], [224, 172, 130], [198, 134, 95], [160, 105, 70], [120, 78, 52], [90, 58, 40]];
+const HAIRS = [[30, 24, 20], [60, 40, 25], [100, 65, 35], [150, 105, 50], [205, 170, 90], [170, 60, 35], [150, 150, 150], [35, 35, 55]];
+const PANTS = [[55, 70, 110], [40, 45, 60], [90, 80, 60], [70, 70, 72], [60, 85, 60], [110, 90, 70], [30, 30, 34]];
+const SHOES = [[40, 30, 25], [30, 30, 32], [110, 110, 115], [70, 45, 30]];
+const BODIES = { normal: [8, 7, 3, 2], broad: [10, 7, 3, 3], slim: [6, 8, 2, 2], short: [7, 5, 3, 2] };
+
+function hsv(h, s, v) {
+  h = ((h % 1) + 1) % 1; const i = Math.floor(h * 6), f = h * 6 - i, p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
+  const [r, g, b] = [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][i % 6];
+  return [Math.floor(r * 255), Math.floor(g * 255), Math.floor(b * 255)];
+}
+const clamp255 = v => Math.max(0, Math.min(255, Math.floor(v)));
+function randomLook(rng, zombie = false) {
+  const shirt = hsv(rng.random(), rng.uniform(0.25, 0.75), rng.uniform(0.45, 0.9));
+  const sk = rng.pick(SKINS);
+  const look = {
+    skin: sk.map(c => clamp255(c + rng.int(-8, 8))), hair: rng.pick(HAIRS), hair_style: rng.pick(["short", "long", "bald", "cap", "short"]),
+    shirt, long_sleeves: rng.random() < 0.5, pants: rng.pick(PANTS), shoes: rng.pick(SHOES), body: rng.pick(["normal", "normal", "broad", "slim", "short"]),
+    backpack: rng.random() < 0.6 ? null : hsv(rng.random(), 0.5, 0.5), cap: hsv(rng.random(), rng.uniform(0.3, 0.8), rng.uniform(0.4, 0.8)),
+    belt: rng.random() < 0.5, zombie, wounds: [],
+  };
+  if (zombie) {
+    const k = rng.uniform(0.8, 1.0), m = [0.8, 1.0, 0.72];
+    look.skin = look.skin.map((c, i) => clamp255(c * k * m[i]));
+    look.shirt = shirt.map(c => Math.floor(c * 0.7)); look.backpack = null;
+    const n = rng.int(1, 3); for (let i = 0; i < n; i++) look.wounds.push([rng.int(0, 7), rng.int(0, 6), rng.random() < 0.5]);
+  }
+  return look;
+}
+const shade = (c, k) => c.map(v => clamp255(v * k));
+function rnd(x) { const f = Math.floor(x), d = x - f; return d < 0.5 ? f : d > 0.5 ? f + 1 : (f % 2 === 0 ? f : f + 1); }   // як round у Python
+
+function paint(look, phiDeg, anim, t) {
+  const phi = phiDeg * Math.PI / 180, s = Math.sin(phi), c = Math.cos(phi), img = new Uint8ClampedArray(SW * SH * 4);
+  const [tw, legLen, legW, armW] = BODIES[look.body], zomb = look.zombie, cx = 7.5;
+  const px = (x, y, col) => { if (x >= 0 && x < SW && y >= 0 && y < SH) { const o = (y * SW + x) * 4; img[o] = col[0]; img[o + 1] = col[1]; img[o + 2] = col[2]; img[o + 3] = 255; } };
+  function rect(x0, y0, x1, y1, col, shadeBottom = true) {
+    x0 = Math.max(rnd(x0), 0); y0 = Math.max(rnd(y0), 0); x1 = Math.min(rnd(x1), SW); y1 = Math.min(rnd(y1), SH);
+    if (x1 <= x0 || y1 <= y0) return;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) px(x, y, (shadeBottom && y1 - y0 >= 3 && y === y1 - 1) ? shade(col, 0.78) : col);
+  }
+  function line(x0, y0, x1, y1, col) { const n = Math.floor(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))) + 1; for (let i = 0; i <= n; i++) { const tt = i / Math.max(n, 1); px(rnd(x0 + (x1 - x0) * tt), rnd(y0 + (y1 - y0) * tt), col); } }
+  let bob = 0, headDy = 0, legF = 0, armF = 0, armFR = null, lean = 0;
+  if (anim === "walk") { const sw = Math.sin(2 * Math.PI * t); legF = 2.6 * sw; armF = -2.2 * sw; bob = Math.abs(sw) < 0.45 ? -1 : 0; }
+  else if (anim === "idle") headDy = t >= 0.5 ? 1 : 0;
+  else if (anim === "atk") { const k = rnd(t * 2); armFR = [-2.5, 5.0, 2.0][k]; lean = [-0.5, 1.2, 0.4][k]; }
+  if (zomb) { armF = 3.2 + (anim === "walk" ? 0.8 * Math.sin(2 * Math.PI * t) : 0); if (armFR === null) armFR = armF; }
+  const proj = (u, f) => { f += lean; return [cx + u * c + f * s, (f * c - u * s) * 0.6]; };
+  const footY = 22, hipY = footY - legLen, torsoH = 7, torsoY0 = hipY - torsoH + bob + 1;
+  const { skin, shirt, pants, shoes } = look, sleeve = (look.long_sleeves || zomb) ? shirt : skin;
+  const legs = [];
+  for (const sgn of [-1, 1]) { const f = legF * sgn, [x, dy] = proj(sgn * (legW / 2 + 0.2), f); legs.push([dy, x]); }
+  legs.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  for (const [dy, x] of legs) {
+    const y1 = footY + dy;
+    rect(x - legW / 2, hipY + dy * 0.5, x + legW / 2, y1, pants);
+    rect(x - legW / 2 - (Math.abs(s) > 0.7 ? 0.4 : 0), y1 - 2, x + legW / 2 + (Math.abs(s) > 0.5 ? 1.2 * (s > 0 ? 1 : 0) : 0), y1, shoes, false);
+  }
+  const parts = [], armY0 = torsoY0 + 1;
+  for (const sgn of [-1, 1]) {
+    const f = (sgn === 1 && armFR !== null) ? armFR : (!zomb ? armF * sgn : armF), [x, dy] = proj(sgn * (tw / 2 + armW / 2 - 0.3), f);
+    parts.push([dy, "arm", x, sgn]);
+  }
+  parts.push([0, "torso"]);
+  if (look.backpack) { const [x, dy] = proj(0, -3.0); parts.push([dy - 0.05, "pack", x]); }
+  parts.sort((a, b) => a[0] - b[0]);
+  const wt = Math.max(tw * Math.abs(c) + 5 * Math.abs(s), 4); let hand = null;
+  for (const p of parts) {
+    if (p[1] === "torso") {
+      rect(cx - wt / 2, torsoY0, cx + wt / 2, hipY + 1, shirt);
+      if (look.belt) rect(cx - wt / 2, hipY - 1, cx + wt / 2, hipY, shade(pants, 0.7), false);
+      if (c > 0.2) for (const [wx, wy, blood] of look.wounds) {
+        const x = Math.trunc(cx - wt / 2) + wx % Math.max(Math.trunc(wt), 1), y = torsoY0 + 1 + wy % torsoH;
+        if (x >= 0 && x < SW && y >= 0 && y < SH && img[(y * SW + x) * 4 + 3]) px(x, y, blood ? [110, 20, 20] : shade(shirt, 0.55));
+      }
+    } else if (p[1] === "arm") {
+      const [dy, , x, sgn] = p, y0 = armY0 + dy, y1 = y0 + 6;
+      rect(x - armW / 2, y0, x + armW / 2, y0 + 3, sleeve);
+      rect(x - armW / 2, y0 + 3, x + armW / 2, y1, (look.long_sleeves && !zomb) ? sleeve : skin);
+      rect(x - armW / 2, y1 - 1, x + armW / 2, y1, skin, false);
+      if (sgn === 1) hand = [x, y1 - 1];
+    } else rect(p[2] - 3, torsoY0 + 1, p[2] + 3, torsoY0 + 7, look.backpack);
+  }
+  if (anim === "atk" && hand && !zomb) {
+    const k = rnd(t * 2), L = [3, 7, 4][k], ex = hand[0] + s * L, ey = hand[1] + c * L * 0.6 - (k === 1 ? 2 : 0);
+    line(hand[0], hand[1], ex, ey, [125, 85, 45]); px(rnd(ex), rnd(ey), [170, 130, 80]);
+  }
+  let hw = Math.max(rnd(6 * Math.abs(c) + 5 * Math.abs(s)), 5);
+  const hy0 = torsoY0 - 6 + headDy + (bob ? 1 : 0), hcx = cx + s * 0.6, hx0 = rnd(hcx - hw / 2), hair = look.hair, style = look.hair_style, face = c > 0.2;
+  rect(hx0, hy0, hx0 + hw, hy0 + 6, skin);
+  if (style === "long" && c < 0.5) { const bx = hcx - s * 1.5; rect(bx - (hw - 1) / 2, hy0 + 2, bx + (hw - 1) / 2, hy0 + 10, hair); rect(hx0, hy0, hx0 + hw, hy0 + 6, skin); }
+  if (style !== "bald") {
+    const col = style === "cap" ? look.cap : hair;
+    for (let yy = 0; yy < 6; yy++) for (let xx = 0; xx < hw; xx++) {
+      const rear = s * (xx - (hw - 1) / 2) < -0.4 && Math.abs(s) > 0.3;
+      if (yy < 2 || c < -0.2 || rear) px(hx0 + xx, hy0 + yy, col);
+    }
+    if (style === "cap") {
+      if (face) rect(hx0 - 1 + s, hy0 + 2, hx0 + hw + 1 + s, hy0 + 3, shade(col, 0.7), false);
+      else if (Math.abs(s) > 0.5) rect(hx0 + hw, hy0 + 2, hx0 + hw + 2, hy0 + 3, shade(col, 0.7), false);
+    }
+  }
+  if (face) for (const u of [-1.5, 1.5]) if (2.5 * c - u * s > -0.5) px(rnd(hcx + u * c + 2.5 * s - 0.5), hy0 + 3, zomb ? [150, 20, 20] : [25, 25, 30]);
+  const a = new Uint8Array(SW * SH); for (let i = 0; i < a.length; i++) a[i] = img[i * 4 + 3] > 0 ? 1 : 0;
+  const edge = [];
+  for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) {
+    if (a[y * SW + x]) continue;
+    if ((y > 0 && a[(y - 1) * SW + x]) || (y < SH - 1 && a[(y + 1) * SW + x]) || (x > 0 && a[y * SW + x - 1]) || (x < SW - 1 && a[y * SW + x + 1])) edge.push([x, y]);
+  }
+  for (const [x, y] of edge) px(x, y, [22, 20, 26]);
+  return img;
+}
+
+function buildAtlas(look) {          // Uint8ClampedArray (VIEWS*SH) x (FRAMES*SW) x 4
+  const W = FRAMES * SW, out = new Uint8ClampedArray(VIEWS * SH * W * 4), cache = new Map();
+  VIEW_PHI.forEach(([phi, mirror], k) => {
+    for (let f = 0; f < FRAMES; f++) {
+      const key = phi + "_" + f; let fr = cache.get(key);
+      if (!fr) { fr = f < WALK0 ? paint(look, phi, "idle", f * 0.5) : f < ATK0 ? paint(look, phi, "walk", (f - WALK0) / 4) : paint(look, phi, "atk", (f - ATK0) / 2); cache.set(key, fr); }
+      for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) {
+        const sx = mirror ? SW - 1 - x : x, so = (y * SW + sx) * 4, d = ((k * SH + y) * W + f * SW + x) * 4;
+        out[d] = fr[so]; out[d + 1] = fr[so + 1]; out[d + 2] = fr[so + 2]; out[d + 3] = fr[so + 3];
+      }
+    }
+  });
+  return out;
+}
+function viewIndex(heading) { return ((rnd(heading * 180 / Math.PI / 45) % 8) + 8) % 8; }
+function frameIndex(moving, phase, atkLeft = 0, idleT = 0) {
+  if (atkLeft > 0) return ATK0 + Math.min(2, Math.floor((1 - atkLeft / ATTACK_S) * 3));
+  if (moving) return WALK0 + (Math.floor((phase % 1) * 4) % 4 + 4) % 4;
+  return IDLE0 + Math.floor(idleT / 0.6) % 2;
+}
+
+// ---------- Геометрія, зомбі, стан гри (порт gamelogic.py і zombies.py) ----------
+const PLAYER_R = 0.4, TRUNK_R = 0.3, ROCK_K = 0.85, RS = 2, REACH = 1.1, NOISE_SEARCH = 4.0;
+const WANDER = 0, INVESTIGATE = 1, CHASE = 2, WALL_HEARING = 0.6, SEPARATION = 0.9, ZOMBIE_LOOKS = 16;
+
+function sortTriplets(arr) {
+  const n = arr.length / 3, idx = new Uint32Array(n); for (let i = 0; i < n; i++) idx[i] = i;
+  idx.sort((a, b) => arr[a * 3] - arr[b * 3]);
+  const o = new Float32Array(arr.length);
+  for (let d = 0; d < n; d++) { const s = idx[d] * 3; o[d * 3] = arr[s]; o[d * 3 + 1] = arr[s + 1]; o[d * 3 + 2] = arr[s + 2]; }
+  return o;
+}
+function lowerBound3(a, v) { let lo = 0, hi = a.length / 3; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m * 3] < v) lo = m + 1; else hi = m; } return lo; }
+function lowerBound(a, v) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < v) lo = m + 1; else hi = m; } return lo; }
+
+// ---------- Геометрія світу: зіткнення, растри 0.5 м, видимість ----------
+class Geo {
+  constructor(world, interiors, outdoor, pre) {
+    this.world = world; this.interiors = interiors; this.outdoor = outdoor;
+    this.cm = CM; this.sizeM = world.size * CM; this.water = waterMask(world.biome);
+    const B = world.buildings; this.nb = B.length;
+    this.rects = new Float64Array(B.length * 4);
+    B.forEach((b, i) => { this.rects.set([b.x, b.y, b.x + b.w, b.y + b.h], i * 4); });
+    this.solid = interiors.map(it => { const a = []; for (const w of it.walls) a.push(...w); for (const f of it.furn) a.push(f.x0, f.y0, f.x1, f.y1); return Float64Array.from(a); });
+    this.trees = world.trees; this.rocks = world.rocks;
+    this.outX0 = Float64Array.from(outdoor.map(f => f.x0));
+    const sol = outdoor.filter(f => f.solid), a = []; for (const f of sol) a.push(f.x0, f.y0, f.x1, f.y1);
+    this.osRect = Float64Array.from(a); this.osX0 = Float64Array.from(sol.map(f => f.x0));
+    this.treeX = new Float64Array(this.trees.length / 3); for (let i = 0; i < this.treeX.length; i++) this.treeX[i] = this.trees[i * 3];
+    this.rockX = new Float64Array(this.rocks.length / 3); for (let i = 0; i < this.rockX.length; i++) this.rockX[i] = this.rocks[i * 3];
+    if (pre) { this.wall = pre.wall; this.obst = pre.obst; this.n1 = pre.n1; } else this.buildRasters();
+  }
+  buildRasters() {
+    const n = this.sizeM * RS, wall = new Uint8Array(n * n), obst = new Uint8Array(n * n), S = this.world.size, k = CM * RS;
+    const fillR = (arr, x0, y0, x1, y1) => { x0 = Math.max(x0, 0); y0 = Math.max(y0, 0); x1 = Math.min(x1, n); y1 = Math.min(y1, n); for (let y = y0; y < y1; y++) arr.fill(1, y * n + x0, y * n + x1); };
+    for (let y = 0; y < n; y++) { const r = ((y / k) | 0) * S, o = y * n; for (let x = 0; x < n; x++) if (this.water[r + ((x / k) | 0)]) obst[o + x] = 1; }
+    for (const it of this.interiors) for (const [x0, y0, x1, y1] of it.walls) { const a = [Math.round(x0 * RS), Math.round(y0 * RS), Math.round(x1 * RS), Math.round(y1 * RS)]; fillR(wall, a[0], a[1], a[2], a[3]); fillR(obst, a[0], a[1], a[2], a[3]); }
+    for (const it of this.interiors) for (const f of it.furn) fillR(obst, Math.round(f.x0 * RS), Math.round(f.y0 * RS), Math.round(f.x1 * RS), Math.round(f.y1 * RS));
+    for (let i = 0; i < this.osRect.length; i += 4) fillR(obst, Math.floor(this.osRect[i] * RS), Math.floor(this.osRect[i + 1] * RS), Math.ceil(this.osRect[i + 2] * RS), Math.ceil(this.osRect[i + 3] * RS));
+    const T = this.trees; for (let i = 0; i < T.length; i += 3) { const x = Math.min(Math.max(Math.floor(T[i] * RS), 0), n - 1), y = Math.min(Math.max(Math.floor(T[i + 1] * RS), 0), n - 1); obst[y * n + x] = 1; }
+    const R = this.rocks;
+    for (let i = 0; i < R.length; i += 3) {
+      const x = R[i], y = R[i + 1], rr = R[i + 2] * ROCK_K, x0 = Math.max(Math.floor((x - rr) * RS), 0), x1 = Math.min(Math.floor((x + rr) * RS) + 1, n), y0 = Math.max(Math.floor((y - rr) * RS), 0), y1 = Math.min(Math.floor((y + rr) * RS) + 1, n);
+      for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) if (((xx + 0.5) / RS - x) ** 2 + ((yy + 0.5) / RS - y) ** 2 <= rr * rr) obst[yy * n + xx] = 1;
+      obst[Math.min(Math.max(Math.floor(y * RS), 0), n - 1) * n + Math.min(Math.max(Math.floor(x * RS), 0), n - 1)] = 1;
+    }
+    this.wall = wall; this.obst = obst; this.n1 = n;
+  }
+  cellBlocked(x, y) { const ix = Math.floor(x * RS), iy = Math.floor(y * RS); return ix < 0 || iy < 0 || ix >= this.n1 || iy >= this.n1 || this.obst[iy * this.n1 + ix] === 1; }
+  lineClear(x, y, px, py, maxLen) {
+    const k = Math.floor(maxLen * RS * 2) + 1, n = this.n1, wall = this.wall;
+    for (let i = 0; i < k; i++) {
+      const t = k > 1 ? i / (k - 1) : 0, ix = Math.min(Math.max(Math.floor((x + (px - x) * t) * RS), 0), n - 1), iy = Math.min(Math.max(Math.floor((y + (py - y) * t) * RS), 0), n - 1);
+      if (wall[iy * n + ix]) return false;
+    }
+    return true;
+  }
+  isWater(x, y) { const n = this.world.size; return this.water[Math.min(Math.max(Math.floor(y / CM), 0), n - 1) * n + Math.min(Math.max(Math.floor(x / CM), 0), n - 1)] === 1; }
+  hitRects(q, x, y, R) {
+    const r2 = R * R;
+    for (let i = 0; i < q.length; i += 4) { const dx = Math.min(Math.max(x, q[i]), q[i + 2]) - x, dy = Math.min(Math.max(y, q[i + 1]), q[i + 3]) - y; if (dx * dx + dy * dy < r2) return true; }
+    return false;
+  }
+  blocked(x, y) {
+    const R = PLAYER_R;
+    if (x - R < 0 || y - R < 0 || x + R >= this.sizeM || y + R >= this.sizeM) return true;
+    if (this.isWater(x, y) || this.isWater(x + R, y) || this.isWater(x - R, y) || this.isWater(x, y + R) || this.isWater(x, y - R)) return true;
+    const r = this.rects;
+    for (let i = 0; i < this.nb; i++) { const o = i * 4; if (r[o] - R < x && x < r[o + 2] + R && r[o + 1] - R < y && y < r[o + 3] + R && this.hitRects(this.solid[i], x, y, R)) return true; }
+    if (this.osX0.length) {
+      const lo = lowerBound(this.osX0, x - R - 6), q = [];
+      for (let i = lo; i < this.osX0.length && this.osX0[i] <= x + R; i++) q.push(this.osRect[i * 4], this.osRect[i * 4 + 1], this.osRect[i * 4 + 2], this.osRect[i * 4 + 3]);
+      if (q.length && this.hitRects(q, x, y, R)) return true;
+    }
+    const T = this.trees, tl = (TRUNK_R + R) ** 2;
+    for (let i = lowerBound3(T, x - 2); i < T.length / 3 && T[i * 3] <= x + 2; i++) { const dx = T[i * 3] - x, dy = T[i * 3 + 1] - y; if (dx * dx + dy * dy < tl) return true; }
+    const K = this.rocks;
+    for (let i = lowerBound3(K, x - 4 - 2.4); i < K.length / 3 && K[i * 3] <= x + 4 + 2.4; i++) { const dx = K[i * 3] - x, dy = K[i * 3 + 1] - y, l = K[i * 3 + 2] * ROCK_K + R; if (dx * dx + dy * dy < l * l) return true; }
+    return false;
+  }
+}
+
+// ---------- Зомбі ----------
+class Zombies {
+  constructor(geo, spawn, seed) {
+    this.geo = geo; this.rng = new RNG(seed, "zombies"); const n = spawn.x.length; this.n = n;
+    const F = () => new Float64Array(n);
+    this.x = Float64Array.from(spawn.x); this.y = Float64Array.from(spawn.y); this.homeX = this.x.slice(); this.homeY = this.y.slice();
+    this.horde = Uint8Array.from(spawn.horde); this.hp = new Float64Array(n).fill(CONFIG.ZOMBIES.hp); this.alive = new Uint8Array(n).fill(1);
+    this.heading = F(); this.state = new Uint8Array(n); this.tx = this.x.slice(); this.ty = this.y.slice();
+    this.timer = F(); this.lost = F(); this.stuck = F(); this.steer = F(); this.steerT = F(); this.flash = F();
+    this.look = new Uint8Array(n); this.phase = F(); this.moving = new Uint8Array(n); this.atk = F(); this.spdMul = F(); this.burstT = F(); this.burstK = new Float64Array(n).fill(1); this.atkCd = F();
+    const sv = CONFIG.ZOMBIES.speed_var;
+    for (let i = 0; i < n; i++) { this.heading[i] = this.rng.random() * 2 * Math.PI; this.look[i] = this.rng.int(0, ZOMBIE_LOOKS - 1); this.phase[i] = this.rng.random(); this.spdMul[i] = this.rng.uniform(sv[0], sv[1]); this.atkCd[i] = this.rng.random(); }
+    this.pt = 0;
+  }
+  hit(px, py, heading, range, arcDeg, dmg, knock) {
+    const g = this.geo; let kills = 0;
+    for (let i = 0; i < this.n; i++) {
+      if (!this.alive[i]) continue;
+      const dx = this.x[i] - px, dy = this.y[i] - py, dist = Math.hypot(dx, dy);
+      if (dist > range) continue;
+      const dang = Math.abs(((Math.atan2(dy, dx) - heading + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI);
+      if (!(dist < 0.7 || dang <= arcDeg * Math.PI / 360)) continue;
+      if (!g.lineClear(this.x[i], this.y[i], px, py, range)) continue;
+      this.hp[i] -= dmg; this.flash[i] = 0.2; this.state[i] = CHASE; this.lost[i] = 0; this.tx[i] = px; this.ty[i] = py;
+      const away = Math.atan2(dy, dx), nx = this.x[i] + Math.cos(away) * knock, ny = this.y[i] + Math.sin(away) * knock;
+      if (!g.cellBlocked(nx, ny)) { this.x[i] = nx; this.y[i] = ny; }
+      if (this.hp[i] <= 0) { this.alive[i] = 0; kills++; }
+    }
+    return kills;
+  }
+  calmAll() { this.state.fill(WANDER); this.lost.fill(0); }
+  perceive(act, px, py, noise, dtp) {
+    const c = CONFIG.ZOMBIES, g = this.geo, fovHalf = c.fov_deg * Math.PI / 360, newChase = [];
+    for (const i of act) {
+      const x = this.x[i], y = this.y[i], dx = px - x, dy = py - y, dist = Math.hypot(dx, dy);
+      const dang = Math.abs(((Math.atan2(dy, dx) - this.heading[i] + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI);
+      const cand = dist <= c.sight_m && (dist <= c.close_sense_m || dang <= fovHalf);
+      const los = (cand || dist <= noise) ? g.lineClear(x, y, px, py, Math.max(c.sight_m, noise)) : false;
+      const sees = cand && los, hears = dist <= (los ? noise : noise * WALL_HEARING), was = this.state[i] === CHASE;
+      if (sees) { this.state[i] = CHASE; this.tx[i] = px; this.ty[i] = py; this.lost[i] = 0; if (!was) newChase.push(i); }
+      else if (was) {
+        if (hears) { this.tx[i] = px; this.ty[i] = py; this.lost[i] = 0; }
+        else { this.lost[i] += dtp; if (this.lost[i] > c.lose_s) { this.state[i] = INVESTIGATE; this.timer[i] = 0; } }
+      } else if (hears) { this.state[i] = INVESTIGATE; this.tx[i] = px; this.ty[i] = py; this.timer[i] = 0; }
+    }
+    if (newChase.length) for (const i of act) {
+      if (this.state[i] !== WANDER) continue;
+      for (const j of newChase) if (Math.hypot(this.x[i] - this.x[j], this.y[i] - this.y[j]) <= c.alert_m) { this.state[i] = INVESTIGATE; this.tx[i] = px; this.ty[i] = py; this.timer[i] = 0; break; }
+    }
+  }
+  update(dt, px, py, noise) {
+    const c = CONFIG.ZOMBIES, g = this.geo, act = [], a2 = c.active_m * c.active_m;
+    for (let i = 0; i < this.n; i++) if (this.alive[i]) { const dx = this.x[i] - px, dy = this.y[i] - py; if (dx * dx + dy * dy < a2) act.push(i); }
+    if (!act.length) return 0;
+    this.pt += dt;
+    if (this.pt >= 0.25) { this.perceive(act, px, py, noise, this.pt); this.pt = 0; }
+    const sp = c.speed, bc = c.burst, rng = this.rng; let dmg = 0;
+    for (const i of act) {
+      let x = this.x[i], y = this.y[i];
+      const dist = Math.hypot(px - x, py - y), stt = this.state[i], tgt = stt !== WANDER;
+      let spd = stt === CHASE ? sp.chase : stt === INVESTIGATE ? sp.investigate : this.horde[i] ? sp.horde_idle : sp.wander;
+      this.burstT[i] = Math.max(this.burstT[i] - dt, 0);
+      if (this.burstT[i] <= 0 && rng.random() < (tgt ? bc.rate_alert : bc.rate_idle) * dt) { this.burstT[i] = rng.uniform(bc.seconds[0], bc.seconds[1]); this.burstK[i] = rng.uniform(bc.boost[0], bc.boost[1]); }
+      spd *= this.spdMul[i] * (this.burstT[i] > 0 ? this.burstK[i] : 1);
+      const toT = Math.atan2(this.ty[i] - y, this.tx[i] - x);
+      let wh = this.heading[i] + rng.normal() * 1.2 * dt * 3;
+      const hd = Math.hypot(this.homeX[i] - x, this.homeY[i] - y);
+      if (this.horde[i] && hd > c.horde_leash_m && !tgt) wh = Math.atan2(this.homeY[i] - y, this.homeX[i] - x);
+      const head = tgt ? toT : wh; this.heading[i] = head;
+      if (stt === INVESTIGATE) this.timer[i] += dt;
+      const dT = Math.hypot(this.tx[i] - x, this.ty[i] - y), arrived = stt === INVESTIGATE && (dT < 1.2 || this.timer[i] > 12);
+      if (arrived) this.state[i] = WANDER;
+      if (arrived || (stt === CHASE && dist <= c.attack_range_m * 0.9)) spd = 0;
+      const ang = head + this.steer[i], x0 = x, y0 = y, nx = x + Math.cos(ang) * spd * dt;
+      if (!g.cellBlocked(nx, y)) x = nx;
+      const ny = y + Math.sin(ang) * spd * dt; if (!g.cellBlocked(x, ny)) y = ny;
+      const moved = Math.hypot(x - x0, y - y0);
+      this.phase[i] += moved / STRIDE_M; this.moving[i] = moved > 0.002 ? 1 : 0; this.atk[i] = Math.max(this.atk[i] - dt, 0);
+      const blockedNow = spd > 0 && moved < 0.3 * spd * dt;
+      if (blockedNow && !tgt) this.heading[i] += Math.PI / 2 * (rng.random() + 0.5);
+      const st_ = (tgt && blockedNow) ? this.stuck[i] + dt : 0, trig = st_ > 0.4 && this.steerT[i] <= 0;
+      if (trig) this.steer[i] = (rng.random() < 0.5 ? -1 : 1) * 1.2;
+      this.steerT[i] = trig ? 0.8 : this.steerT[i] - dt; if (this.steerT[i] <= 0) this.steer[i] = 0;
+      this.stuck[i] = trig ? 0 : st_;
+      this.x[i] = x; this.y[i] = y;
+    }
+    // відштовхування між зомбі
+    const f0 = Math.min(1, dt * 10) * 0.5;
+    for (let a = 0; a < act.length; a++) {
+      const i = act[a]; let sx = 0, sy = 0;
+      for (let b = 0; b < act.length; b++) {
+        if (a === b) continue; const j = act[b], ddx = this.x[i] - this.x[j];
+        if (ddx > SEPARATION || ddx < -SEPARATION) continue;
+        const ddy = this.y[i] - this.y[j], dd = Math.hypot(ddx, ddy);
+        if (dd < SEPARATION && dd > 1e-9) { const f = (SEPARATION - dd) / dd * f0; sx += ddx * f; sy += ddy * f; }
+      }
+      if ((sx || sy) && !g.cellBlocked(this.x[i] + sx, this.y[i] + sy)) { this.x[i] += sx; this.y[i] += sy; }
+    }
+    for (const i of act) {
+      this.flash[i] = Math.max(this.flash[i] - dt, 0); this.atkCd[i] -= dt;
+      const x = this.x[i], y = this.y[i];
+      if (this.state[i] === CHASE && Math.hypot(px - x, py - y) <= c.attack_range_m && this.atkCd[i] <= 0 && g.lineClear(x, y, px, py, c.attack_range_m)) {
+        this.atkCd[i] = c.attack_cd_s; this.atk[i] = ATTACK_S; dmg += c.attack_dmg;
+      }
+    }
+    return dmg;
+  }
+  view(px, py, hw, hh, pad = 1.5) {
+    const out = [];
+    for (let i = 0; i < this.n; i++) if (this.alive[i] && Math.abs(this.x[i] - px) <= hw + pad && Math.abs(this.y[i] - py) <= hh + pad) out.push(i);
+    return out;
+  }
+}
+
+// Початкова поява зомбі й гравця (виконується у воркері разом із генерацією)
+function interp(x, xs, ys) { if (x <= xs[0]) return ys[0]; for (let i = 1; i < xs.length; i++) if (x <= xs[i]) return ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / (xs[i] - xs[i - 1]); return ys[ys.length - 1]; }
+function findPlayerSpawn(geo, world) {
+  const towns = world.bases.filter(b => b.kind === "town"), b = (towns.length ? towns : world.bases)[0], cx = (b.x + 0.5) * CM, cy = (b.y + 0.5) * CM;
+  if (!geo.blocked(cx, cy)) return [cx, cy];
+  for (let rad = 1; rad < 40; rad++) for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, x = cx + rad * Math.cos(a), y = cy + rad * Math.sin(a); if (!geo.blocked(x, y)) return [x, y]; }
+  return [cx, cy];
+}
+function spawnZombies(geo, world, spawn) {
+  const c = CONFIG.ZOMBIES, rng = new RNG(world.seed, "zspawn"), size = world.size, safe2 = c.spawn_safe_m ** 2;
+  const ok = (x, y) => !geo.cellBlocked(x, y) && (x - spawn[0]) ** 2 + (y - spawn[1]) ** 2 > safe2;
+  const N = size * size, rm = new Uint8Array(N); for (let i = 0; i < N; i++) if (world.roads[i] > 0) rm[i] = 1;
+  const dr = distanceTransform(rm, size, size), db = baseDistance(world.bases, size), bw = BIOME_NAMES.map(n => c.wander_biome[n] || 0), wt = new Float64Array(N);
+  const rc = c.wander_road_curve, rxs = rc.map(p => p[0]), rys = rc.map(p => p[1]);
+  for (let i = 0; i < N; i++) wt[i] = bw[world.biome[i]] * interp(dr[i], rxs, rys) * interp(db[i], [0, 30, 100, 300], [0.8, 1.0, 0.5, 0.3]);
+  const cdf = makeCdf(wt), xs = [], ys = [], hd = [];
+  for (let t = 0; t < c.wanderers * 4 && xs.length < c.wanderers; t++) {
+    const idx = Math.min(searchRight(cdf, rng.random() * cdf[N - 1]), N - 1), x = ((idx % size) + rng.random()) * CM, y = (((idx / size) | 0) + rng.random()) * CM;
+    if (ok(x, y)) { xs.push(x); ys.push(y); hd.push(0); }
+  }
+  for (const b of world.bases) {
+    const cnt = c.horde[b.kind], r = b.reach * CM; let got = 0;
+    for (let t = 0; t < cnt * 10 && got < cnt; t++) {
+      const ang = rng.random() * 2 * Math.PI, rad = r * Math.sqrt(rng.random()), hx = (b.x + 0.5) * CM + rad * Math.cos(ang), hy = (b.y + 0.5) * CM + rad * Math.sin(ang);
+      if (ok(hx, hy) && b.inside((hx / CM - b.x - 0.5) / 0.85, (hy / CM - b.y - 0.5) / 0.85)) { xs.push(hx); ys.push(hy); hd.push(1); got++; }
+    }
+  }
+  return { x: xs, y: ys, horde: hd };
+}
+
+// ---------- Стан гри ----------
+class GameState {
+  constructor(data) {
+    const world = data.world; world.bases = world.bases.map(Base.from);
+    this.world = world; this.geo = new Geo(world, data.interiors, data.outdoor, { wall: data.wall, obst: data.obst, n1: data.n1 });
+    this.interiors = data.interiors; this.outdoor = data.outdoor; this.sizeM = this.geo.sizeM;
+    const P0 = CONFIG.PLAYER, prng = new RNG(world.seed, "player");
+    this.look = randomLook(prng);
+    this.jogKmh = prng.uniform(P0.jog_kmh[0], P0.jog_kmh[1]); this.jogSpeed = this.jogKmh / 3.6;
+    this.sprintBoost = prng.uniform(P0.sprint_boost[0], P0.sprint_boost[1]); this.sprintKmh = this.jogKmh * this.sprintBoost;
+    this.sprintSeconds = prng.uniform(P0.sprint_seconds[0], P0.sprint_seconds[1]); this.staminaDrain = P0.stamina / this.sprintSeconds;
+    [this.px, this.py] = data.spawn; this.spawnPos = data.spawn.slice();
+    this.curBuilding = -1; this.inv = {}; for (const k in CONFIG.RESOURCE_LABELS) this.inv[k] = 0;
+    this.search = null; this.searchT = 0; this.searchDur = 0; this.foundText = ""; this.foundT = 0;
+    this.walkPhase = 0; this.moved = false; this.animT = 0; this.atkAnim = 0;
+    this.hp = P0.hp; this.stamina = P0.stamina; this.heading = 0; this.sprinting = false; this.exhausted = false; this.regenT = 0;
+    this.atkCd = 0; this.attackFlash = 0; this.noiseT = 0; this.hpRegenT = 0; this.hurtT = 0; this.msgT = 0; this.kills = 0; this.deaths = 0;
+    this.zombies = new Zombies(this.geo, data.zspawn, world.seed);
+  }
+  step(vx, vy, dt, mult) {
+    dt = Math.min(dt, 0.05); const dx = vx * this.jogSpeed * mult * dt, dy = vy * this.jogSpeed * mult * dt;
+    if (dx && !this.geo.blocked(this.px + dx, this.py)) this.px += dx;
+    if (dy && !this.geo.blocked(this.px, this.py + dy)) this.py += dy;
+  }
+  update(vx, vy, dt, sprint = false, attack = false, interact = false) {
+    dt = Math.min(dt, 0.05); const P = CONFIG.PLAYER;
+    let mag = Math.min(1, Math.hypot(vx, vy)), moving = mag > 0.01;
+    this.updateBuilding();
+    if (this.search && (moving || attack)) this.cancelSearch();
+    if (interact && !this.search) this.startSearch();
+    if (this.search) { sprint = false; vx = vy = 0; moving = false; mag = 0; }
+    if (this.exhausted && this.stamina >= P.exhaust_recover) this.exhausted = false;
+    const sprinting = !!(sprint && moving && this.stamina > 0 && !this.exhausted);
+    if (sprinting) { this.stamina -= this.staminaDrain * dt; this.regenT = 0.6; if (this.stamina <= 0) { this.stamina = 0; this.exhausted = true; } }
+    else { this.regenT -= dt; if (this.regenT <= 0) this.stamina = Math.min(P.stamina, this.stamina + P.stamina_regen * dt); }
+    this.sprinting = sprinting;
+    const ox = this.px, oy = this.py;
+    this.step(vx, vy, dt, sprinting ? this.sprintBoost : 1);
+    const d = Math.hypot(this.px - ox, this.py - oy);
+    this.walkPhase += d / STRIDE_M; this.moved = d > 0.002; this.animT += dt; this.atkAnim = Math.max(this.atkAnim - dt, 0);
+    if (moving) this.heading = Math.atan2(vy, vx);
+    this.atkCd -= dt; this.attackFlash -= dt; this.noiseT -= dt;
+    if (attack && this.atkCd <= 0 && this.stamina > 0) {
+      this.atkCd = P.melee_cd; this.stamina = Math.max(0, this.stamina - P.melee_cost); this.regenT = Math.max(this.regenT, 0.6);
+      this.attackFlash = 0.15; this.noiseT = 0.6; this.atkAnim = ATTACK_S;
+      this.kills += this.zombies.hit(this.px, this.py, this.heading, P.melee_range, P.melee_arc_deg, P.melee_dmg, P.knockback);
+    }
+    const nz = P.noise;
+    const noise = this.noiseT > 0 ? nz.attack : this.search ? NOISE_SEARCH : sprinting ? nz.sprint : moving ? (mag > 0.7 ? nz.jog : nz.walk) : nz.idle;
+    const dmg = this.zombies.update(dt, this.px, this.py, noise);
+    if (dmg > 0) { if (this.search) this.cancelSearch(); this.hp -= dmg; this.hurtT = 0.25; this.hpRegenT = P.hp_regen_delay; }
+    this.hurtT -= dt; this.hpRegenT -= dt;
+    if (this.hpRegenT <= 0 && this.hp < P.hp) this.hp = Math.min(P.hp, this.hp + P.hp_regen * dt);
+    this.msgT -= dt; this.foundT -= dt;
+    if (this.search) this.tickSearch(dt);
+    if (this.hp <= 0) this.die();
+  }
+  die() {
+    const P = CONFIG.PLAYER; this.deaths++; this.hp = P.hp; this.stamina = P.stamina; this.exhausted = false;
+    [this.px, this.py] = this.spawnPos; this.msgT = 3; this.cancelSearch(); this.zombies.calmAll();
+  }
+  updateBuilding() {
+    const r = this.geo.rects, i = this.curBuilding;
+    if (i >= 0 && r[i * 4] <= this.px && this.px <= r[i * 4 + 2] && r[i * 4 + 1] <= this.py && this.py <= r[i * 4 + 3]) return;
+    this.curBuilding = -1;
+    for (let k = 0; k < this.geo.nb; k++) if (r[k * 4] <= this.px && this.px <= r[k * 4 + 2] && r[k * 4 + 1] <= this.py && this.py <= r[k * 4 + 3]) { this.curBuilding = k; break; }
+  }
+  get(t) { return t[0] === "in" ? this.interiors[t[1]].furn[t[2]] : this.outdoor[t[1]]; }
+  reach(f) {
+    const nx = Math.min(Math.max(this.px, f.x0), f.x1), ny = Math.min(Math.max(this.py, f.y0), f.y1), d = Math.hypot(nx - this.px, ny - this.py);
+    return (d < REACH && this.geo.lineClear(this.px, this.py, nx, ny, REACH)) ? d : null;
+  }
+  nearContainer() {
+    let best = null, bd = REACH; const i = this.curBuilding;
+    if (i >= 0) this.interiors[i].furn.forEach((f, j) => { if (f.loot && !f.searched) { const d = this.reach(f); if (d !== null && d < bd) { best = ["in", i, j]; bd = d; } } });
+    const g = this.geo;
+    for (let j = lowerBound(g.outX0, this.px - REACH - 6); j < this.outdoor.length && g.outX0[j] <= this.px + REACH; j++) {
+      const f = this.outdoor[j]; if (f.loot && !f.searched) { const d = this.reach(f); if (d !== null && d < bd) { best = ["out", j]; bd = d; } }
+    }
+    return best;
+  }
+  startSearch() {
+    const t = this.nearContainer(); if (!t) return; const f = this.get(t);
+    this.search = t; this.searchT = 0; this.searchDur = CONFIG.SEARCH_TIME[f.kind] || 2.0;
+    this.heading = Math.atan2((f.y0 + f.y1) / 2 - this.py, (f.x0 + f.x1) / 2 - this.px);
+  }
+  cancelSearch() { this.search = null; this.searchT = 0; }
+  tickSearch(dt) {
+    this.searchT += dt; if (this.searchT < this.searchDur) return;
+    const f = this.get(this.search); f.searched = true;
+    for (const k in f.loot) this.inv[k] += f.loot[k];
+    const keys = Object.keys(f.loot);
+    this.foundText = keys.length ? "Знайдено: " + keys.map(k => CONFIG.RESOURCE_LABELS[k] + " +" + f.loot[k]).join(", ") : "Порожньо";
+    this.foundT = 3; this.cancelSearch();
+  }
+  inventoryText() { return Object.keys(this.inv).map(k => CONFIG.RESOURCE_LABELS[k] + " " + this.inv[k]).join(" | "); }
+}
+
+// ---------- Воркер: уся статична підготовка світу поза головним потоком ----------
+function buildStatic(seed, progress) {
+  const world = generateWorld(seed, (f, t) => progress(f * 0.8, t));
+  world.trees = sortTriplets(world.trees); world.rocks = sortTriplets(world.rocks);
+  progress(0.82, "Інтер'єри...");
+  const interiors = buildAllInteriors(world);
+  progress(0.88, "Лут надворі...");
+  const outdoor = buildOutdoor(world);
+  progress(0.92, "Колізії...");
+  const geo = new Geo(world, interiors, outdoor, null);
+  const spawn = findPlayerSpawn(geo, world);
+  progress(0.96, "Зомбі...");
+  const zspawn = spawnZombies(geo, world, spawn);
+  progress(0.98, "Мапа...");
+  const mapImg = renderMap(world, 2);
+  progress(1, "Готово");
+  return { world, interiors, outdoor, wall: geo.wall, obst: geo.obst, n1: geo.n1, spawn, zspawn, mapImg };
+}
+if (typeof window === "undefined" && typeof self !== "undefined" && typeof importScripts === "function") {
+  self.onmessage = (e) => {
+    try {
+      const d = buildStatic(e.data.seed, (f, t) => self.postMessage({ type: "progress", f, t }));
+      const tr = [d.wall.buffer, d.obst.buffer, d.mapImg.buffer, d.world.biome.buffer, d.world.roads.buffer, d.world.trees.buffer, d.world.rocks.buffer];
+      self.postMessage({ type: "done", data: d }, tr);
+    } catch (err) { self.postMessage({ type: "error", message: String(err && err.stack || err) }); }
+  };
+}
+
+// ---------- Інтерфейс: заставка, меню, гра, карта ----------
+const OUT_COLORS = { dumpster: [60, 90, 70], crate_out: [150, 120, 70] };
+const TITLE = "ЗАПУСТІННЯ", SUBTITLE = "виживання в зоні зараження";
+const $ = id => document.getElementById(id);
+const rgb = (c, k = 1, a = 1) => `rgba(${Math.min(255, c[0] * k) | 0},${Math.min(255, c[1] * k) | 0},${Math.min(255, c[2] * k) | 0},${a})`;
+
+const UI = {
+  mode: "splash", seed: CONFIG.SEED, state: null, data: null, worker: null, busy: false,
+  W: 0, H: 0, dpr: 1, cv: null, ctx: null, ground: null, mapCv: null, canopy: null,
+  atlas: new Map(), zAtlas: [], keys: {}, stick: { id: -1, x0: 0, y0: 0, vx: 0, vy: 0 },
+  sprintHeld: false, attackHeld: false, interactOnce: false, last: 0, t: 0,
+  map: { cx: 1000, cy: 1000, z: 0.4, ptrs: new Map(), pinch: 0 }, fps: 0, fpsN: 0, fpsT: 0, showFps: false,
+};
+
+function atlasCanvas(look) {
+  const w = FRAMES * SW, h = VIEWS * SH, c = document.createElement("canvas"); c.width = w; c.height = h;
+  c.getContext("2d").putImageData(new ImageData(buildAtlas(look), w, h), 0, 0); return c;
+}
+
+// ---------- Підготовка шарів після генерації ----------
+function makeGround(world) {
+  const S = world.size, N = S * CM, c = document.createElement("canvas"); c.width = N; c.height = N;
+  const x = c.getContext("2d"), img = x.createImageData(N, N), d = img.data, pal = CONFIG.BIOMES.map(b => b.color);
+  const RC = { 1: [150, 150, 148], 2: [150, 120, 80], 3: [120, 120, 118], 4: [120, 90, 56] };
+  for (let cy = 0; cy < S; cy++) for (let cx = 0; cx < S; cx++) {
+    const i = cy * S + cx, b = world.biome[i], r = world.roads[i], base = r ? RC[r] : pal[b];
+    for (let py = 0; py < CM; py++) for (let px = 0; px < CM; px++) {
+      const X = cx * CM + px, Y = cy * CM + py, h = ((X * 73856093) ^ (Y * 19349663)) >>> 0, k = 0.94 + (h % 100) / 800;
+      const o = (Y * N + X) * 4; d[o] = base[0] * k; d[o + 1] = base[1] * k; d[o + 2] = base[2] * k; d[o + 3] = 255;
+    }
+  }
+  x.putImageData(img, 0, 0); return c;
+}
+function makeCanopy() {
+  const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d");
+  const g = x.createRadialGradient(26, 26, 4, 32, 32, 32); g.addColorStop(0, "#3f8a3f"); g.addColorStop(0.7, "#2c6a2e"); g.addColorStop(1, "#1f4f24");
+  x.fillStyle = g; x.beginPath(); x.arc(32, 32, 31, 0, 7); x.fill();
+  x.fillStyle = "rgba(90,170,80,.35)"; for (let i = 0; i < 6; i++) { x.beginPath(); x.arc(14 + (i * 37 % 36), 14 + (i * 23 % 30), 7, 0, 7); x.fill(); }
+  return c;
+}
+function mapCanvas(img) {
+  const n = Math.sqrt(img.length / 4), c = document.createElement("canvas"); c.width = c.height = n;
+  c.getContext("2d").putImageData(new ImageData(img, n, n), 0, 0); return c;
+}
+
+// ---------- Генерація (воркер) ----------
+function setProgress(f, t) { $("bar").style.width = (f * 100).toFixed(0) + "%"; $("status").textContent = t || ""; }
+function startGeneration() {
+  if (UI.busy) return; UI.busy = true; $("menu-btns").style.opacity = .4; $("progress").style.display = "block"; setProgress(0, "Генерація світу...");
+  const done = d => { UI.busy = false; $("progress").style.display = "none"; $("menu-btns").style.opacity = 1; startGame(d); };
+  const fail = m => { UI.busy = false; $("menu-btns").style.opacity = 1; $("status").textContent = "Помилка: " + m; };
+  let worker = null;
+  try { worker = new Worker(URL.createObjectURL(new Blob([$("bundle").textContent], { type: "text/javascript" }))); } catch (e) { worker = null; }
+  if (worker) {
+    worker.onmessage = e => { const m = e.data; if (m.type === "progress") setProgress(m.f, m.t); else if (m.type === "done") { worker.terminate(); done(m.data); } else fail(m.message); };
+    worker.onerror = e => { fail(e.message || "worker"); };
+    worker.postMessage({ seed: UI.seed });
+  } else {
+    setTimeout(() => { try { done(buildStatic(UI.seed, (f, t) => setProgress(f, t))); } catch (e) { fail(String(e)); } }, 30);
+  }
+}
+function startGame(data) {
+  UI.data = data; UI.state = new GameState(data); const st = UI.state;
+  UI.ground = makeGround(st.world); UI.mapCv = mapCanvas(data.mapImg); UI.canopy = UI.canopy || makeCanopy();
+  UI.atlas = new Map(); UI.player = atlasCanvas(st.look); UI.zAtlas = [];
+  const zr = new RNG(st.world.seed, "zlooks"); for (let i = 0; i < ZOMBIE_LOOKS; i++) UI.zAtlas.push(atlasCanvas(randomLook(zr, true)));
+  $("btn-continue").disabled = false; setMode("game");
+}
+
+// ---------- Режими / екрани ----------
+function setMode(m) {
+  UI.mode = m;
+  for (const id of ["splash", "menu", "pause"]) $(id).style.display = (id === m) ? "flex" : "none";
+  $("hud").style.display = (m === "game") ? "block" : "none";
+  $("mapui").style.display = (m === "map") ? "block" : "none";
+  if (m === "map") { const s = UI.state; UI.map.cx = s.px; UI.map.cy = s.py; UI.map.z = Math.max(UI.map.z, Math.min(UI.W, UI.H) / 2000); fitMapZoom(); }
+  UI.stick.id = -1; UI.stick.vx = UI.stick.vy = 0; $("stick").style.display = "none";
+}
+function fitMapZoom() { const min = Math.min(UI.W, UI.H) / 2000; UI.map.z = Math.min(Math.max(UI.map.z, min), 4); }
+
+function resize() {
+  UI.dpr = Math.min(window.devicePixelRatio || 1, 2); UI.W = innerWidth; UI.H = innerHeight;
+  UI.cv.width = UI.W * UI.dpr; UI.cv.height = UI.H * UI.dpr; UI.cv.style.width = UI.W + "px"; UI.cv.style.height = UI.H + "px";
+  UI.ctx.setTransform(UI.dpr, 0, 0, UI.dpr, 0, 0); UI.ctx.imageSmoothingEnabled = false;
+}
+
+// ---------- Рендер гри ----------
+function drawChar(ctx, atlas, x, y, sc, moving, phase, atk, idleT, heading) {
+  const fr = frameIndex(moving, phase, atk, idleT), vw = viewIndex(heading), w = SPRITE_W_M * sc, h = SPRITE_H_M * sc;
+  ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(x, y, 0.4 * sc, 0.2 * sc, 0, 0, 7); ctx.fill();
+  ctx.drawImage(atlas, fr * SW, vw * SH, SW, SH, x - w / 2, y - h * 0.86, w, h);
+}
+function renderGame() {
+  const { ctx, W, H, state: st } = UI, sc = Math.max(12, Math.min(W, H) / 17), hw = W / sc / 2, hh = H / sc / 2;
+  const cx = Math.min(Math.max(st.px, hw), st.sizeM - hw), cy = Math.min(Math.max(st.py, hh), st.sizeM - hh);
+  const X = x => (x - cx) * sc + W / 2, Y = y => (y - cy) * sc + H / 2, x0 = cx - hw, x1 = cx + hw, y0 = cy - hh, y1 = cy + hh;
+  ctx.imageSmoothingEnabled = false; ctx.fillStyle = "#111"; ctx.fillRect(0, 0, W, H);
+  ctx.drawImage(UI.ground, x0, y0, W / sc, H / sc, 0, 0, W, H);
+  const geo = st.geo, world = st.world;
+  // вода — вже у ґрунті як біом; видимі будівлі
+  const vis = []; for (let i = 0; i < geo.nb; i++) { const r = geo.rects; if (r[i * 4 + 2] >= x0 && r[i * 4] <= x1 && r[i * 4 + 3] >= y0 && r[i * 4 + 1] <= y1) vis.push(i); }
+  // лут надворі
+  for (let j = lowerBound(geo.outX0, x0 - 6); j < st.outdoor.length && geo.outX0[j] <= x1; j++) {
+    const f = st.outdoor[j]; if (f.y1 < y0 || f.y0 > y1) continue;
+    ctx.fillStyle = rgb(f.color || OUT_COLORS[f.kind] || [120, 120, 120], f.searched ? 0.6 : 1); ctx.fillRect(X(f.x0), Y(f.y0), (f.x1 - f.x0) * sc, (f.y1 - f.y0) * sc);
+    ctx.strokeStyle = (f.loot && !f.searched) ? "#ffd24a" : "rgba(0,0,0,.45)"; ctx.lineWidth = (f.loot && !f.searched) ? 2 : 1; ctx.strokeRect(X(f.x0), Y(f.y0), (f.x1 - f.x0) * sc, (f.y1 - f.y0) * sc);
+  }
+  // каміння
+  const R = world.rocks; ctx.fillStyle = "#86868c";
+  for (let i = lowerBound3(R, x0 - 4); i < R.length / 3 && R[i * 3] <= x1 + 4; i++) { const ry = R[i * 3 + 1]; if (ry < y0 - 4 || ry > y1 + 4) continue; const r = R[i * 3 + 2]; ctx.beginPath(); ctx.ellipse(X(R[i * 3]), Y(ry), r * sc, r * sc * 0.8, 0, 0, 7); ctx.fill(); }
+  // стовбури
+  const T = world.trees; ctx.fillStyle = "#4a3320"; const tl = lowerBound3(T, x0 - 4);
+  for (let i = tl; i < T.length / 3 && T[i * 3] <= x1 + 4; i++) { const ty = T[i * 3 + 1]; if (ty < y0 - 4 || ty > y1 + 4) continue; ctx.beginPath(); ctx.arc(X(T[i * 3]), Y(ty), 0.3 * sc, 0, 7); ctx.fill(); }
+  // інтер'єр поточної будівлі
+  const cb = st.curBuilding;
+  if (cb >= 0) {
+    const it = st.interiors[cb], b = world.buildings[cb];
+    ctx.fillStyle = "#2a2622"; ctx.fillRect(X(b.x), Y(b.y), b.w * sc, b.h * sc);
+    for (const [ax, ay, bx, by, ty] of it.rooms) { ctx.fillStyle = rgb(FLOOR_COLORS[ty] || [180, 170, 150]); ctx.fillRect(X(ax), Y(ay), (bx - ax) * sc, (by - ay) * sc); }
+    for (const f of it.furn) {
+      ctx.fillStyle = rgb(CATALOG[f.kind][2]); ctx.fillRect(X(f.x0), Y(f.y0), (f.x1 - f.x0) * sc, (f.y1 - f.y0) * sc);
+      const gold = f.loot && !f.searched; ctx.strokeStyle = gold ? "#ffd24a" : "rgba(0,0,0,.4)"; ctx.lineWidth = gold ? 2 : 1; ctx.strokeRect(X(f.x0), Y(f.y0), (f.x1 - f.x0) * sc, (f.y1 - f.y0) * sc);
+    }
+    ctx.fillStyle = "#4b4038"; for (const [ax, ay, bx, by] of it.walls) ctx.fillRect(X(ax), Y(ay), (bx - ax) * sc, (by - ay) * sc);
+  }
+  // персонажі (за y)
+  const list = [], zs = st.zombies, zv = zs.view(cx, cy, hw, hh);
+  for (const i of zv) {
+    let hidden = false; for (const k of vis) if (k !== cb) { const r = geo.rects; if (zs.x[i] > r[k * 4] && zs.x[i] < r[k * 4 + 2] && zs.y[i] > r[k * 4 + 1] && zs.y[i] < r[k * 4 + 3]) { hidden = true; break; } }
+    if (!hidden) list.push([zs.y[i], i]);
+  }
+  list.push([st.py, -1]); list.sort((a, b) => a[0] - b[0]);
+  for (const [y, i] of list) {
+    if (i < 0) { drawChar(ctx, UI.player, X(st.px), Y(st.py), sc, st.moved, st.walkPhase, st.atkAnim, st.animT, st.heading); if (st.hurtT > 0) { ctx.fillStyle = "rgba(255,0,0,.3)"; ctx.fillRect(X(st.px) - 8, Y(st.py) - sc * 1.4, 16, sc * 1.4); } }
+    else { drawChar(ctx, UI.zAtlas[zs.look[i]], X(zs.x[i]), Y(zs.y[i]), sc, zs.moving[i], zs.phase[i], zs.atk[i], UI.t + zs.phase[i], zs.heading[i]); }
+  }
+  if (st.attackFlash > 0) { ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(X(st.px), Y(st.py) - sc * 0.6, CONFIG.PLAYER.melee_range * sc, st.heading - 0.8, st.heading + 0.8); ctx.stroke(); }
+  // дахи
+  for (const k of vis) {
+    if (k === cb) continue; const b = world.buildings[k], c = CONFIG.BUILDINGS[b.kind].color;
+    ctx.fillStyle = rgb(c, 0.8); ctx.fillRect(X(b.x), Y(b.y), b.w * sc, b.h * sc); ctx.strokeStyle = rgb(c, 0.45); ctx.lineWidth = 2; ctx.strokeRect(X(b.x), Y(b.y), b.w * sc, b.h * sc);
+    ctx.fillStyle = rgb(c, 0.95); ctx.fillRect(X(b.x) + 3, Y(b.y) + 3, b.w * sc - 6, b.h * sc - 6);
+    ctx.fillStyle = "#3a2a1c"; const dw = 1.6 * sc, mx = X(b.x + b.w / 2), my = Y(b.y + b.h / 2);
+    if (b.door === "N") ctx.fillRect(mx - dw / 2, Y(b.y) - 2, dw, 5); else if (b.door === "S") ctx.fillRect(mx - dw / 2, Y(b.y + b.h) - 3, dw, 5);
+    else if (b.door === "W") ctx.fillRect(X(b.x) - 2, my - dw / 2, 5, dw); else ctx.fillRect(X(b.x + b.w) - 3, my - dw / 2, 5, dw);
+  }
+  // крони дерев
+  for (let i = tl; i < T.length / 3 && T[i * 3] <= x1 + 6; i++) {
+    const tx = T[i * 3], ty = T[i * 3 + 1], r = T[i * 3 + 2]; if (ty < y0 - 6 || ty > y1 + 6) continue;
+    ctx.globalAlpha = Math.hypot(tx - st.px, ty - st.py) < r ? 0.5 : 0.93;
+    ctx.drawImage(UI.canopy, X(tx) - r * sc, Y(ty) - r * sc, 2 * r * sc, 2 * r * sc);
+  }
+  ctx.globalAlpha = 1;
+  // HUD
+  ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(8, 8, 190, 34);
+  ctx.fillStyle = "#333"; ctx.fillRect(14, 14, 178, 10); ctx.fillRect(14, 28, 178, 8);
+  ctx.fillStyle = "#d33"; ctx.fillRect(14, 14, 178 * Math.max(0, st.hp) / CONFIG.PLAYER.hp, 10);
+  ctx.fillStyle = st.exhausted ? "#a85" : "#4ac"; ctx.fillRect(14, 28, 178 * st.stamina / CONFIG.PLAYER.stamina, 8);
+  ctx.font = "13px sans-serif"; ctx.fillStyle = "#fff"; ctx.textAlign = "left";
+  ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.fillRect(8, 46, Math.min(W - 16, 420), 20); ctx.fillStyle = "#fff"; ctx.fillText(st.inventoryText() + "  ☠ " + st.kills, 12, 61);
+  ctx.textAlign = "center";
+  if (st.search) { const w = 160, p = st.searchT / st.searchDur; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(W / 2 - w / 2, H / 2 - 60, w, 14); ctx.fillStyle = "#ffd24a"; ctx.fillRect(W / 2 - w / 2 + 2, H / 2 - 58, (w - 4) * p, 10); }
+  else if (st.foundT > 0) { ctx.font = "bold 16px sans-serif"; ctx.fillStyle = "#000"; ctx.fillText(st.foundText, W / 2 + 1, H / 2 - 59); ctx.fillStyle = "#ffe08a"; ctx.fillText(st.foundText, W / 2, H / 2 - 60); }
+  if (st.msgT > 0) { ctx.font = "bold 22px sans-serif"; ctx.fillStyle = "#f66"; ctx.fillText("Ви загинули. Нова спроба...", W / 2, H / 2); }
+  if (UI.showFps) { ctx.textAlign = "left"; ctx.font = "12px monospace"; ctx.fillStyle = "#ff0"; ctx.fillText(UI.fps.toFixed(0) + " fps", 10, H - 10); }
+  $("btn-search").style.display = (st.search || st.nearContainer()) ? "block" : "none";
+}
+
+// ---------- Карта ----------
+function drawMapScreen() {
+  const { ctx, W, H, map: m, state: st } = UI; ctx.fillStyle = "#0b0b0e"; ctx.fillRect(0, 0, W, H);
+  ctx.imageSmoothingEnabled = false; const z = m.z, s = z * 2000 / UI.mapCv.width;
+  ctx.drawImage(UI.mapCv, W / 2 - m.cx * z, H / 2 - m.cy * z, UI.mapCv.width * s, UI.mapCv.height * s);
+  const px = W / 2 + (st.px - m.cx) * z, py = H / 2 + (st.py - m.cy) * z, p = 1 + 0.5 * Math.sin(UI.t * 4);
+  ctx.strokeStyle = "rgba(255,255,80," + (0.8 - 0.4 * (p - 1)) + ")"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 9 * p, 0, 7); ctx.stroke();
+  ctx.save(); ctx.translate(px, py); ctx.rotate(st.heading); ctx.fillStyle = "#ffe84a"; ctx.strokeStyle = "#000"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-6, 6); ctx.lineTo(-3, 0); ctx.lineTo(-6, -6); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+  ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(8, 8, 150, 22); ctx.fillStyle = "#fff"; ctx.font = "13px sans-serif"; ctx.textAlign = "left";
+  ctx.fillText("Масштаб ×" + (z / (Math.min(W, H) / 2000)).toFixed(1), 14, 24);
+}
+function mapZoom(f, ax, ay) {
+  const m = UI.map, wx = m.cx + (ax - UI.W / 2) / m.z, wy = m.cy + (ay - UI.H / 2) / m.z;
+  m.z = Math.min(Math.max(m.z * f, Math.min(UI.W, UI.H) / 2000), 4);
+  m.cx = wx - (ax - UI.W / 2) / m.z; m.cy = wy - (ay - UI.H / 2) / m.z;
+}
+
+// ---------- Заставка ----------
+let splashChars = null;
+function renderSplash() {
+  const { ctx, W, H } = UI; ctx.fillStyle = "#14161a"; ctx.fillRect(0, 0, W, H);
+  if (!splashChars) {
+    const r = new RNG(7, "splash"); splashChars = [];
+    for (let i = 0; i < 10; i++) { const z = i % 3 === 2, lk = randomLook(r, z); splashChars.push({ a: atlasCanvas(lk), z, x: r.random() * 1.4, y: 0.62 + r.random() * 0.3, v: (z ? 0.04 : 0.06) + r.random() * 0.03, ph: r.random() * 3 }); }
+    splashChars.sort((a, b) => a.y - b.y);
+  }
+  const sc = Math.min(W / 14, 60);
+  for (const c of splashChars) {
+    c.x += c.v * 0.016; if (c.x > 1.15) c.x = -0.15; const ph = c.ph + UI.t * 2.2;
+    drawChar(ctx, c.a, c.x * W, c.y * H, sc, 1, ph, 0, 0, 0);
+  }
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "rgba(20,22,26,.9)"); g.addColorStop(0.5, "rgba(20,22,26,0)"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+
+// ---------- Основний цикл ----------
+function frame(ts) {
+  const dt = Math.min((ts - UI.last) / 1000 || 0.016, 0.1); UI.last = ts; UI.t += dt;
+  UI.fpsN++; UI.fpsT += dt; if (UI.fpsT >= 0.5) { UI.fps = UI.fpsN / UI.fpsT; UI.fpsN = 0; UI.fpsT = 0; }
+  if (UI.mode === "game") {
+    let vx = UI.stick.vx, vy = UI.stick.vy; const k = UI.keys;
+    const kx = (k.d || k.arrowright ? 1 : 0) - (k.a || k.arrowleft ? 1 : 0), ky = (k.s || k.arrowdown ? 1 : 0) - (k.w || k.arrowup ? 1 : 0);
+    if (kx || ky) { const l = Math.hypot(kx, ky); vx = kx / l; vy = ky / l; }
+    const sprint = UI.sprintHeld || k.shift, attack = UI.attackHeld || k[" "], steps = Math.ceil(dt / 0.05);
+    for (let i = 0; i < steps; i++) UI.state.update(vx, vy, dt / steps, sprint, attack, i === 0 && UI.interactOnce);
+    UI.interactOnce = false; renderGame();
+  } else if (UI.mode === "map") drawMapScreen();
+  else renderSplash();
+  requestAnimationFrame(frame);
+}
+
+// ---------- Ввід ----------
+function bindHold(id, on, off) {
+  const el = $(id); el.addEventListener("pointerdown", e => { e.preventDefault(); el.setPointerCapture(e.pointerId); on(); });
+  for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(t, () => off());
+}
+function bindInput() {
+  const cv = UI.cv;
+  cv.addEventListener("pointerdown", e => {
+    if (UI.mode === "splash") { setMode("menu"); return; }
+    if (UI.mode === "game" && UI.stick.id < 0 && e.clientX < UI.W * 0.6) {
+      UI.stick.id = e.pointerId; UI.stick.x0 = e.clientX; UI.stick.y0 = e.clientY; UI.stick.vx = UI.stick.vy = 0; cv.setPointerCapture(e.pointerId);
+      const s = $("stick"); s.style.display = "block"; s.style.left = e.clientX + "px"; s.style.top = e.clientY + "px"; $("knob").style.transform = "translate(0,0)";
+    } else if (UI.mode === "map") { UI.map.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); cv.setPointerCapture(e.pointerId); UI.map.pinch = 0; }
+  });
+  cv.addEventListener("pointermove", e => {
+    if (UI.mode === "game" && e.pointerId === UI.stick.id) {
+      const R = 55, dx = e.clientX - UI.stick.x0, dy = e.clientY - UI.stick.y0, l = Math.hypot(dx, dy), m = Math.min(1, l / R);
+      UI.stick.vx = l > 6 ? dx / l * m : 0; UI.stick.vy = l > 6 ? dy / l * m : 0;
+      const kx = l > 0 ? dx / l * Math.min(l, R) : 0, ky = l > 0 ? dy / l * Math.min(l, R) : 0; $("knob").style.transform = `translate(${kx}px,${ky}px)`;
+    } else if (UI.mode === "map" && UI.map.ptrs.has(e.pointerId)) {
+      const P = UI.map.ptrs, old = P.get(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (P.size === 1) { UI.map.cx -= (e.clientX - old.x) / UI.map.z; UI.map.cy -= (e.clientY - old.y) / UI.map.z; }
+      else if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (UI.map.pinch) mapZoom(d / UI.map.pinch, (a.x + b.x) / 2, (a.y + b.y) / 2); UI.map.pinch = d; }
+    }
+  });
+  const up = e => { if (e.pointerId === UI.stick.id) { UI.stick.id = -1; UI.stick.vx = UI.stick.vy = 0; $("stick").style.display = "none"; } UI.map.ptrs.delete(e.pointerId); UI.map.pinch = 0; };
+  cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+  cv.addEventListener("wheel", e => { if (UI.mode === "map") { e.preventDefault(); mapZoom(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); } }, { passive: false });
+  addEventListener("keydown", e => {
+    const k = e.key.toLowerCase(); UI.keys[k] = true;
+    if (UI.mode === "splash") setMode("menu");
+    else if (UI.mode === "game") { if (k === "e") UI.interactOnce = true; if (k === "escape" || k === "p") setMode("pause"); if (k === "m") setMode("map"); if (k === "f") UI.showFps = !UI.showFps; if (k === " " || k.startsWith("arrow")) e.preventDefault(); }
+    else if (UI.mode === "pause" && (k === "escape" || k === "p")) setMode("game");
+    else if (UI.mode === "map" && (k === "escape" || k === "m")) setMode("game");
+  });
+  addEventListener("keyup", e => { UI.keys[e.key.toLowerCase()] = false; });
+  addEventListener("blur", () => { UI.keys = {}; UI.sprintHeld = UI.attackHeld = false; });
+  bindHold("btn-sprint", () => UI.sprintHeld = true, () => UI.sprintHeld = false);
+  bindHold("btn-attack", () => UI.attackHeld = true, () => UI.attackHeld = false);
+  $("btn-search").addEventListener("pointerdown", e => { e.preventDefault(); UI.interactOnce = true; });
+  $("btn-menu").onclick = () => setMode("pause"); $("btn-map").onclick = () => setMode("map");
+  $("btn-resume").onclick = () => setMode("game"); $("btn-pmap").onclick = () => setMode("map"); $("btn-tomenu").onclick = () => setMode("menu");
+  $("map-back").onclick = () => setMode("game"); $("map-in").onclick = () => mapZoom(1.5, UI.W / 2, UI.H / 2); $("map-out").onclick = () => mapZoom(1 / 1.5, UI.W / 2, UI.H / 2);
+  $("map-me").onclick = () => { UI.map.cx = UI.state.px; UI.map.cy = UI.state.py; };
+  const showSeed = () => { $("seed").textContent = "Seed: " + UI.seed; };
+  $("seed-prev").onclick = () => { UI.seed = (UI.seed - 1 + 2 ** 31) % 2 ** 31; showSeed(); };
+  $("seed-next").onclick = () => { UI.seed = (UI.seed + 1) % 2 ** 31; showSeed(); };
+  $("seed-rand").onclick = () => { UI.seed = Math.floor(Math.random() * 1e6); showSeed(); };
+  $("btn-new").onclick = startGeneration; $("btn-continue").onclick = () => { if (UI.state) setMode("game"); };
+  $("btn-quit").onclick = () => { try { window.close(); } catch (e) { } setMode("splash"); };
+  showSeed();
+}
+
+function bootUI() {
+  UI.cv = $("c"); UI.ctx = UI.cv.getContext("2d", { alpha: false }); resize(); addEventListener("resize", resize);
+  $("title").textContent = TITLE; $("subtitle").textContent = SUBTITLE; $("menu-title").textContent = TITLE;
+  bindInput(); setMode("splash"); requestAnimationFrame(frame);
+}
+if (typeof window !== "undefined") { window.UI = UI; window.addEventListener("DOMContentLoaded", bootUI); }
+</script>
+</body></html>

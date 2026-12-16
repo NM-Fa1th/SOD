@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ЗАПУСТІННЯ</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;background:#0b0b0e;overflow:hidden;font-family:system-ui,sans-serif;color:#eee;touch-action:none}
+#c{position:fixed;left:0;top:0;display:block}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;text-align:center}
+#splash{pointer-events:none}
+#title{font-size:min(12vw,56px);font-weight:800;color:#eb5a47;letter-spacing:3px;margin-top:-30vh}
+#subtitle{color:#ccc;font-size:16px}.hint{color:#888;font-size:12px;position:absolute;bottom:14px}
+#menu,#pause{background:rgba(10,10,14,.88)}
+#menu-title{font-size:34px;font-weight:800;color:#eb5a47;margin:0}
+button{font:inherit;color:#fff;background:#2b303a;border:0;border-radius:10px;padding:14px 18px;min-width:56px}
+button:active{filter:brightness(1.4)}button:disabled{opacity:.4}
+.big{width:min(320px,80vw);font-size:19px}.green{background:#3b8f4e}
+.row{display:flex;gap:8px;align-items:center;justify-content:center}
+#seed{min-width:150px;font-size:14px}
+#progress{display:none;width:min(320px,80vw);height:16px;background:#333;border-radius:8px;overflow:hidden}#bar{height:100%;width:0;background:#4ac}
+#status{font-size:13px;color:#aaa;min-height:18px}
+#hud,#mapui{position:fixed;inset:0;display:none;pointer-events:none}
+#hud button,#mapui button{pointer-events:auto;position:absolute}
+.rb{width:84px;height:84px;border-radius:50%;font-size:15px;background:rgba(255,255,255,.18);border:2px solid rgba(255,255,255,.35);padding:0}
+#btn-attack{right:18px;bottom:30px}#btn-sprint{right:112px;bottom:30px;width:70px;height:70px}
+#btn-search{right:36px;bottom:128px;display:none;background:rgba(255,210,74,.35);border-color:#ffd24a}
+#btn-menu{right:8px;top:8px}#btn-map{right:70px;top:8px}
+#hud .sm,#mapui .sm{padding:8px 12px;background:rgba(0,0,0,.55)}
+#stick{position:fixed;display:none;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.3);pointer-events:none}
+#knob{position:absolute;left:35px;top:35px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.5)}
+#map-back{left:8px;bottom:14px}#map-me{left:90px;bottom:14px}#map-in{right:8px;bottom:70px}#map-out{right:8px;bottom:14px}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="splash" class="screen"><div id="title"></div><div id="subtitle"></div><div class="hint">торкніться, щоб продовжити</div></div>
+<div id="menu" class="screen"><h1 id="menu-title"></h1>
+ <div class="row"><button id="seed-prev">‹</button><button id="seed" disabled>Seed</button><button id="seed-next">›</button></div>
+ <button id="seed-rand" class="big">Випадковий seed</button>
+ <div id="menu-btns" style="display:flex;flex-direction:column;gap:12px;align-items:center">
+  <button id="btn-new" class="big green">Нова гра</button><button id="btn-continue" class="big" disabled>Продовжити</button><button id="btn-quit" class="big">Вихід</button></div>
+ <div id="progress"><div id="bar"></div></div><div id="status"></div></div>
+<div id="pause" class="screen"><h1 style="margin:0">Пауза</h1>
+ <button id="btn-resume" class="big green">Продовжити</button><button id="btn-pmap" class="big">Карта</button><button id="btn-tomenu" class="big">У головне меню</button></div>
+<div id="hud"><div id="stick"><div id="knob"></div></div>
+ <button id="btn-attack" class="rb">Удар</button><button id="btn-sprint" class="rb">Біг</button><button id="btn-search" class="rb">Обшукати</button>
+ <button id="btn-menu" class="sm">☰</button><button id="btn-map" class="sm">Карта</button></div>
+<div id="mapui"><button id="map-back" class="sm">← Назад</button><button id="map-me" class="sm">Я тут</button><button id="map-in" class="sm">＋</button><button id="map-out" class="sm">−</button></div>
+<script id="bundle">/*BUNDLE*/</script>
+</body></html>
